@@ -53,7 +53,7 @@ Design rules (binding):
    the seal.
 2. **Same input ⇒ same hash, everywhere.** Canonical JSON (sorted keys at
    every depth) + a self-contained SHA-256. The kernel is isomorphic TS
-   today; the Rust/WASM kernel (Phase 0, §7) must reproduce hashes exactly.
+   today; the Rust/WASM kernel (§7) must reproduce hashes exactly.
 3. **The client never re-derives the initial layout.** SSR/CLI embeds the
    sealed envelope; the runtime verifies it and paints. The kernel re-runs
    only when (u, d, c, geometry) genuinely change.
@@ -133,7 +133,13 @@ environment (regenerate from this table when codifying it into the repo).
 
 ## 7. Roadmap to the Rust kernel
 
-Phase 0 (next): `framekraft-core` crate — port `score/mask/select/solve` +
+> Phase numbering here follows
+> [`../docs/end-to-end-framework-plan.md`](../docs/end-to-end-framework-plan.md) —
+> its Phase 0 (hard-fail linter, multi-stage build, real effects, golden
+> corpus, CI, publishable package) is complete and enforced in CI; the work
+> below is its Phase 4.
+
+First Rust milestone: `framekraft-core` crate — port `score/mask/select/solve` +
 canonical serialization + SHA-256 to Rust; `wasm-bindgen` (browser/edge) and
 `napi-rs` (Node SSR) builds; differential tests against this TS kernel; the
 TS kernel is then frozen as the oracle. The CLI gains a `--kernel=rust`

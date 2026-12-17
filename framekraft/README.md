@@ -47,19 +47,44 @@ export default {
 ## CLI
 
 ```bash
-framekraft build <appDir>      # bundle + prerender envelopes to dist/
-framekraft dev <appDir>        # dev server (rebuilds + prerenders on change)
-framekraft audit dist/envelope.json --replay   # verify seal + determinism
-framekraft new <dir>           # scaffold a new app
+framekraft build <appDir> [--force FW-###]   # bundle + prerender envelopes to dist/
+framekraft dev <appDir>                      # dev server (rebuilds + prerenders on change)
+framekraft lint-presets                      # sweep every preset × width × density × motion — CI gate
+framekraft verify                            # replay the golden-vector corpus — zero hash drift
+framekraft golden --update                   # regenerate the corpus after a deliberate kernel change
+framekraft audit dist/<stage>/envelope.json --replay   # verify seal + determinism
+framekraft new <dir>                         # scaffold a new app
 ```
 
-Build output is a static `dist/` per stage: `index.html` with the sealed
-envelope embedded, `assets/<stage>.js`, `assets/styles.css`, and an
-`envelope.json` you can audit, diff, and archive.
+Build output is a static multi-stage `dist/`: each stage gets its own
+directory (`<stage>/index.html` with the sealed envelope embedded,
+`<stage>/envelope.json` you can audit, diff, and archive), browser bundles
+and styles are shared under `assets/`, and the root `index.html` redirects
+to the single stage (or lists them when there are several). `--force FW-###`
+pins a build to one preset exactly like the runtime session override.
 
 From this repo: `npm run framekraft:build` builds `examples/basic`,
-`npm run framekraft:dev` serves it, `npm run framekraft:audit` verifies and
-replays its envelope.
+`npm run framekraft:dev` serves it, `npm run framekraft:lint` sweeps the
+preset matrix, `npm run framekraft:verify` replays the golden corpus, and
+`npm run framekraft:audit` verifies and replays its envelope.
+
+## Roadmap and Phase 0 status
+
+The end-to-end framework plan lives at
+[`../docs/end-to-end-framework-plan.md`](../docs/end-to-end-framework-plan.md)
+(gap analysis + four-phase roadmap). **Phase 0 — done:** preset-matrix linter
+(hard CI gate, zero violations), multi-stage build (no stage overwrites
+another's `index.html`), `--force` preset bypass, real effect/dispose
+reactivity (owner tree, `onCleanup`, `createMemo`, `batch`), golden-vector
+corpus with drift detection, vitest suites (`tests/kernel.test.ts`,
+`tests/reactivity.test.ts`), Apache-2.0 license, publishable package shape
+(`npm run framekraft:package`), and the CI workflow enforcing all of it
+(`.github/workflows/ci.yml`). Phases 1–4 (compiled bindings, routing and
+resources, integer kernel + hash chaining, Rust port) are scoped in the plan.
+
+We do not call Framekraft a drop-in React alternative — it is its own
+programming model (intent vectors in, sealed layouts out). The React bridge
+(`src/host-react.tsx`) is for incremental adoption, not equivalence.
 
 ## The four guarantees
 

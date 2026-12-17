@@ -206,11 +206,17 @@ React/Next, Astro, SvelteKit, Solid, and Qwik. The app in `src/` + `api/` is
 the reference implementation and living spec of the kernel semantics.
 
 ```bash
-npm run framekraft:build   # bundle + prerender examples/basic to dist/
-npm run framekraft:dev     # dev server with envelope prerender on rebuild
-npm run framekraft:audit   # verify + replay the sealed envelope
+npm run framekraft:build    # bundle + prerender examples/basic (multi-stage dist/)
+npm run framekraft:dev      # dev server with envelope prerender on rebuild
+npm run framekraft:lint     # preset-matrix sweep — zero overlaps, zero out-of-bounds
+npm run framekraft:verify   # golden-vector corpus — zero hash drift
+npm run framekraft:audit    # verify + replay the sealed envelope
+npm run framekraft:package  # build the publishable npm package (dist/*.mjs + .d.ts)
 ```
 
 A user app is a `framekraft.config.ts` plus `.tsx` stage files — see
 `examples/basic/` and the architecture/contract documentation in
-`framekraft/README.md` and `framekraft/FRAMEWORK.md`.
+`framekraft/README.md` and `framekraft/FRAMEWORK.md`. The end-to-end gap
+analysis and four-phase roadmap (Phase 0: hardening — complete) is
+`docs/end-to-end-framework-plan.md`; CI (`.github/workflows/ci.yml`)
+enforces the linter, corpus, build, and replay gates on every change.

@@ -1,0 +1,104 @@
+{
+  "kernelVersion": "0.1.0",
+  "generatedAt": "2026-12-17T14:08:14.654Z",
+  "entries": [
+    {
+      "name": "monitoring-command",
+      "expected": {
+        "selectedId": "FW-011",
+        "hash": "895e0c47dde31368cc8d593c05413031c37985d20a94051f6efef84050b7b4df"
+      }
+    },
+    {
+      "name": "comparison-wide",
+      "expected": {
+        "selectedId": "FW-017",
+        "hash": "ce1931c1537e67e4356c80c3a4b9b9a8086bed1ea66dfd4b1e1e04568cd9eafe"
+      }
+    },
+    {
+      "name": "comparison-narrow-masked",
+      "expected": {
+        "selectedId": "FW-030",
+        "hash": "a35e3da0f607625364381392d18c6b0cea44e3afcee22b63cd7eaa020df9fd88"
+      }
+    },
+    {
+      "name": "transactional-workflow",
+      "expected": {
+        "selectedId": "FW-021",
+        "hash": "7025c7629a913aeac39ca7842f01b1e57858c5ac7c41d547f507ee04d51ebb5b"
+      }
+    },
+    {
+      "name": "exploratory-carousel",
+      "expected": {
+        "selectedId": "FW-024",
+        "hash": "9697fe2361bf9ed1bdc93fdcce8725298df163b0899914eda50b4787844665c7"
+      }
+    },
+    {
+      "name": "informational-brief",
+      "expected": {
+        "selectedId": "FW-027",
+        "hash": "14618c8aa10eb1892368896a06600d5c79accfa06eff23932f1924dde65b6201"
+      }
+    },
+    {
+      "name": "voice-readout",
+      "expected": {
+        "selectedId": "FW-033",
+        "hash": "0cc60a80faa64321f68f1fc3765373d2d2600491efcdc3111e1e972570577d7b"
+      }
+    },
+    {
+      "name": "reduced-motion-locks-motion",
+      "expected": {
+        "selectedId": "FW-033",
+        "hash": "89027116b9aca1c39a99f2b99c97f7e61f0b5f66c2bcd77405d67be00f140042"
+      }
+    },
+    {
+      "name": "triage-ticket",
+      "expected": {
+        "selectedId": "FW-030",
+        "hash": "35df0cfe5a76589c500eca4520e1a7653ea55dcdaa3eba4104f0d1fb6ce9c0c0"
+      }
+    },
+    {
+      "name": "operator-override-force",
+      "expected": {
+        "selectedId": "FW-021",
+        "hash": "78c0bd59bd0359bf73adf398819bf3e39867fe0667392d95532a3f0643c9c2f8"
+      }
+    },
+    {
+      "name": "auditor-rollback-blacklist",
+      "expected": {
+        "selectedId": "FW-030",
+        "hash": "0f4b6d1edd03bb6f8a7e1a5b246f82372a7551226b9e0887717f0b1bbe6f1751"
+      }
+    },
+    {
+      "name": "low-density-scale",
+      "expected": {
+        "selectedId": "FW-011",
+        "hash": "c55b7bbea16657e4d6e37452808a91939b752b1f689b1f3ad0b79b94ed1daaf2"
+      }
+    }
+  ],
+  "specNames": [
+    "monitoring-command",
+    "comparison-wide",
+    "comparison-narrow-masked",
+    "transactional-workflow",
+    "exploratory-carousel",
+    "informational-brief",
+    "voice-readout",
+    "reduced-motion-locks-motion",
+    "triage-ticket",
+    "operator-override-force",
+    "auditor-rollback-blacklist",
+    "low-density-scale"
+  ]
+}

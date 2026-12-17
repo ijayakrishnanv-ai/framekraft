@@ -49,5 +49,7 @@ db/migrations/*.sql
 *.tsbuildinfo
 # Build outputs
 build/
+examples/basic/dist/
+framekraft/dist/
 # Test coverage
 .nyc_output/

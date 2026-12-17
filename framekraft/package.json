@@ -1,14 +1,48 @@
 {
   "name": "framekraft",
   "version": "0.1.0",
-  "private": true,
-  "description": "Deterministic generative-UI frontend framework — Rust-contract kernel, signals runtime, .tsx authoring, envelope-sealed SSR.",
+  "description": "Deterministic generative-UI frontend framework — Rust-contract kernel, fine-grained signals runtime, .tsx authoring, envelope-sealed SSR.",
+  "license": "Apache-2.0",
   "type": "module",
+  "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts",
-    "./jsx-runtime": "./src/jsx-runtime.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs"
+    },
+    "./jsx-runtime": {
+      "types": "./dist/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.mjs"
+    },
+    "./host-react": {
+      "types": "./dist/host-react.d.ts",
+      "import": "./dist/host-react.mjs"
+    },
+    "./package.json": "./package.json"
   },
   "bin": {
-    "framekraft": "./dist/cli.js"
-  }
+    "framekraft": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist",
+    "testdata",
+    "README.md",
+    "FRAMEWORK.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build-package.mjs",
+    "lint": "node dist/cli.mjs lint-presets",
+    "verify": "node dist/cli.mjs verify"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "generative-ui",
+    "frontend-framework",
+    "deterministic-rendering",
+    "layout-kernel",
+    "ssr",
+    "signals"
+  ]
 }

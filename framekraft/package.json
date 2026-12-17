@@ -1,0 +1,14 @@
+{
+  "name": "framekraft",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic generative-UI frontend framework — Rust-contract kernel, signals runtime, .tsx authoring, envelope-sealed SSR.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./jsx-runtime": "./src/jsx-runtime.ts"
+  },
+  "bin": {
+    "framekraft": "./dist/cli.js"
+  }
+}

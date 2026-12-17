@@ -35,7 +35,7 @@ import type {
   PanelKind,
   PresetDefinition,
 } from "../core/types";
-import { signal } from "./signal";
+import { createEffect, createRoot, onCleanup, signal } from "./signal";
 import { applyPalette } from "./theme";
 import { renderInto, type VNode } from "./vdom";
 
@@ -100,6 +100,12 @@ export interface StageHandle {
   envelope(): Envelope | null;
   /** Force a re-run; returns the new envelope hash. */
   rerun(): string | null;
+  /**
+   * Tear the stage down: dispose every reactive effect and cleanup owned by
+   * the mount (including the ResizeObserver), remove the DOM. After destroy()
+   * the handle is inert — mounting again requires a fresh mountStage() call.
+   */
+  destroy(): void;
 }
 
 const ZONE_Z: Record<string, number> = { Z0: 1, Z1: 2, Z2: 3, Z3: 4, Z4: 5 };
@@ -251,6 +257,11 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       publishDebug();
       return output.envelopeHash;
     },
+    destroy() {
+      disposeStage?.();
+      disposeStage = null;
+      root.remove();
+    },
   };
 
   function publishDebug() {
@@ -283,7 +294,8 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
   }
   publishDebug();
 
-  // 2) Recompute on vector changes (microtask-batched through rAF).
+  // 2) Recompute on vector changes. All reactive scope lives under one
+  //    stage root so destroy() tears everything down deterministically.
   let scheduled = false;
   const scheduleRerun = () => {
     if (scheduled) return;
@@ -293,24 +305,40 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       handle.rerun();
     });
   };
-  u.subscribe(scheduleRerun);
-  d.subscribe(scheduleRerun);
-  c.subscribe(scheduleRerun);
-  geom.subscribe(scheduleRerun);
-
-  // 3) Geometry tracking.
-  if (typeof ResizeObserver !== "undefined") {
-    const ro = new ResizeObserver(entries => {
-      for (const entry of entries) {
-        const w = Math.round(entry.contentRect.width);
-        const h = Math.round(entry.contentRect.height);
-        if (Math.abs(w - geom().width) > 1 || Math.abs(h - geom().height) > 1) {
-          geom.set({ width: w, height: h });
-        }
+  let disposeStage: (() => void) | null = null;
+  createRoot((dispose) => {
+    disposeStage = dispose;
+    let firstRun = true;
+    createEffect(() => {
+      // Read every driver signal; the effect re-runs (microtask) when any
+      // of them moves, and rAF coalesces bursts into one Director run.
+      u();
+      d();
+      c();
+      geom();
+      // The initial synchronous run must not trigger a recompute — on a
+      // resumed envelope that would re-derive a layout the server sealed.
+      if (firstRun) {
+        firstRun = false;
+        return;
       }
+      scheduleRerun();
     });
-    ro.observe(mount);
-  }
+    // 3) Geometry tracking — observer dies with the stage.
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(entries => {
+        for (const entry of entries) {
+          const w = Math.round(entry.contentRect.width);
+          const h = Math.round(entry.contentRect.height);
+          if (Math.abs(w - geom().width) > 1 || Math.abs(h - geom().height) > 1) {
+            geom.set({ width: w, height: h });
+          }
+        }
+      });
+      ro.observe(mount);
+      onCleanup(() => ro.disconnect());
+    }
+  });
 
   // 4) Intent chips chrome (quick-intent router from the reference console).
   if (def.chips.length) {

@@ -1,0 +1,21 @@
+/* App-level styles for the Meridian Ops console.
+   The kernel positions panels; this file styles their interiors.
+   Colors come exclusively from palette CSS variables (--fw-*). */
+
+.fw-panel-body::-webkit-scrollbar {
+  width: 8px;
+}
+.fw-panel-body::-webkit-scrollbar-thumb {
+  background: var(--fw-border);
+  border-radius: 4px;
+}
+
+.fw-panel-body button:focus-visible,
+.fw-chip:focus-visible {
+  outline: 2px solid var(--fw-accent);
+  outline-offset: 2px;
+}
+
+.fw-panel[data-fw-panel="action-card"] {
+  border-color: color-mix(in srgb, var(--fw-accent) 45%, var(--fw-border));
+}

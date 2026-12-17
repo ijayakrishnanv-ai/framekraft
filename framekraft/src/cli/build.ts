@@ -3,13 +3,30 @@
  *
  * Per stage file:
  *   1. Browser bundle (esbuild, jsx automatic against framekraft/jsx-runtime)
- *      -> dist/assets/<stage>.js
+ *      -> dist/assets/<stage>.js        (shared across stages)
  *   2. Node bundle of the stage module -> temp file -> import() to obtain the
  *      StageDefinition (stage files guard their mount with a document check,
  *      so they import cleanly under Node).
  *   3. Prerender: runDirector() over the stage's initial vectors in Node,
- *      seal the envelope, embed it in index.html as
+ *      seal the envelope, embed it in the stage's index.html as
  *      window.__FRAMEKRAFT__.envelope, and write envelope.json next to it.
+ *
+ * Multi-stage output layout (one stage must never overwrite another's
+ * index.html — the previous single-file layout lost every stage but the
+ * last):
+ *
+ *   dist/
+ *     index.html                  single-stage: redirect to ./<stage>/
+ *                                 multi-stage: stage picker with links
+ *     assets/<stage>.js           browser bundles (shared)
+ *     assets/styles.css           optional app stylesheet (shared)
+ *     <stage>/index.html          per-stage shell + embedded envelope
+ *     <stage>/envelope.json       sealed envelope (auditable offline)
+ *
+ * `force` (a preset code like "FW-021") overrides the director's preset
+ * choice at prerender time, exactly as the session.forcePresetId override
+ * does at runtime — `framekraft build <appDir> --force FW-021` produces a
+ * build pinned to that preset.
  *
  * The client runtime resumes from the embedded envelope — first paint is the
  * kernel's decision, never re-derived. `framekraft audit --replay` can
@@ -103,7 +120,7 @@ function emptyDir(dir: string) {
   }
 }
 
-export async function buildApp(appDir: string, config?: FkConfig): Promise<BuildSummary> {
+export async function buildApp(appDir: string, config?: FkConfig, force?: string): Promise<BuildSummary> {
   const cfg = config ?? (await loadConfig(appDir));
   const src = frameworkSrcDir();
   const outDir = cfg.outDir;
@@ -119,6 +136,8 @@ export async function buildApp(appDir: string, config?: FkConfig): Promise<Build
   for (const stageRel of cfg.stages) {
     const stagePath = resolve(appDir, stageRel);
     const name = basename(stagePath).replace(/\.tsx?$/, "");
+    const stageDir = join(outDir, name);
+    mkdirSync(stageDir, { recursive: true });
 
     // 1) browser bundle
     await esbuild.build({
@@ -167,32 +186,38 @@ export async function buildApp(appDir: string, config?: FkConfig): Promise<Build
       temperature: def.temperature,
       catalog: def.catalog,
       stage: { width: 1280, height: 800 },
-      session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
+      session: { blacklist: [], forcePresetId: force ?? null, canvasVersion: 1 },
     });
     const output = runDirector(input);
     const envelope = { v: 1 as const, input, output, envelopeHash: output.envelopeHash };
     if (!verifyEnvelope(envelope)) {
       throw new Error("internal: freshly sealed envelope failed verification");
     }
-    writeFileSync(join(outDir, "envelope.json"), JSON.stringify(envelope, null, 2));
+    writeFileSync(join(stageDir, "envelope.json"), JSON.stringify(envelope, null, 2));
 
     const html = htmlShell({
       title: cfg.title,
       stageName: name,
       envelopeJson: JSON.stringify(envelope),
-      bundleRel: `assets/${name}.js`,
-      stylesRel: cfg.styles ? "assets/styles.css" : undefined,
+      bundleRel: `../assets/${name}.js`,
+      stylesRel: cfg.styles ? "../assets/styles.css" : undefined,
     });
-    writeFileSync(join(outDir, "index.html"), html);
+    writeFileSync(join(stageDir, "index.html"), html);
 
     summary.stages.push({
       name,
-      html: "index.html",
+      html: `${name}/index.html`,
       bundle: `assets/${name}.js`,
       envelopeHash: envelope.envelopeHash,
       panels: output.layout.length,
     });
   }
+
+  // Root entry: redirect for a single stage, picker for several.
+  const root = summary.stages.length === 1
+    ? `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=./${summary.stages[0].name}/"><title>${cfg.title}</title></head><body><p><a href="./${summary.stages[0].name}/">${cfg.title}</a></p></body></html>`
+    : `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${cfg.title} — stages</title><style>body{font-family:ui-monospace,monospace;margin:40px;background:#0d1117;color:#e6edf3}a{color:#58a6ff}</style></head><body><h1>${cfg.title}</h1><ul>${summary.stages.map((s) => `<li><a href="./${s.name}/">${s.name}</a> — envelope <code>${s.envelopeHash.slice(0, 12)}…</code>, ${s.panels} panels</li>`).join("")}</ul></body></html>`;
+  writeFileSync(join(outDir, "index.html"), root);
 
   return summary;
 }

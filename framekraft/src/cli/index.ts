@@ -4,23 +4,32 @@
  *   framekraft build <appDir>     prerender + bundle a Framekraft app to dist/
  *   framekraft dev <appDir>       dev server with envelope prerender on rebuild
  *   framekraft audit <env.json>   verify a sealed envelope (--replay --json)
+ *   framekraft lint-presets       sweep the catalog matrix; non-zero on violations
+ *   framekraft verify             replay the golden-vector corpus
+ *   framekraft golden --update    regenerate the corpus (tagged kernel version)
  *   framekraft new <dir>          scaffold a new app
  *   framekraft version            print the framework version
  */
 
 import { FRAMEKRAFT_VERSION } from "../index";
+import { lintPresets } from "../core/lint";
+import { BUILTIN_PRESETS } from "../core/catalog";
 import { auditEnvelope } from "./audit";
 import { buildApp } from "./build";
 import { devApp } from "./dev";
+import { updateCorpus, verifyCorpus } from "./golden";
 import { scaffoldApp } from "./scaffold";
 
 const HELP = `framekraft ${FRAMEKRAFT_VERSION} — deterministic generative-UI framework
 
 usage:
-  framekraft build <appDir>            bundle + prerender to dist/
-  framekraft dev <appDir> [port]       dev server (rebuilds + prerenders)
-  framekraft audit <envelope.json>     verify seal  [--replay] [--json]
-  framekraft new <dir>                 scaffold a new app
+  framekraft build <appDir> [--force <FW-###>]   bundle + prerender to dist/
+  framekraft dev <appDir> [port]                 dev server (rebuilds + prerenders)
+  framekraft audit <envelope.json>               verify seal  [--replay] [--json]
+  framekraft lint-presets [--json]               catalog matrix sweep
+  framekraft verify                              golden-vector corpus check
+  framekraft golden --update                     regenerate the corpus
+  framekraft new <dir>                           scaffold a new app
   framekraft version
 `;
 
@@ -28,9 +37,11 @@ async function main() {
   const [cmd, arg, ...rest] = process.argv.slice(2);
   switch (cmd) {
     case "build": {
-      const summary = await buildApp(arg ?? ".");
+      const forceIdx = rest.indexOf("--force");
+      const force = forceIdx >= 0 ? rest[forceIdx + 1] : undefined;
+      const summary = await buildApp(arg ?? ".", undefined, force);
       for (const s of summary.stages) {
-        console.log(`built ${s.name}: ${s.panels} panels → ${summary.outDir}/index.html`);
+        console.log(`built ${s.name}: ${s.panels} panels → ${summary.outDir}/${s.name}/index.html`);
         console.log(`envelope ${s.envelopeHash}`);
       }
       break;
@@ -44,6 +55,47 @@ async function main() {
       const flags = new Set(rest);
       if (!arg) throw new Error("usage: framekraft audit <envelope.json> [--replay] [--json]");
       auditEnvelope(arg, flags.has("--replay"), flags.has("--json"));
+      break;
+    }
+    case "lint-presets": {
+      const violations = lintPresets(BUILTIN_PRESETS);
+      const asJson = rest.includes("--json");
+      if (asJson) {
+        console.log(JSON.stringify(violations, null, 2));
+      } else if (violations.length === 0) {
+        console.log(`[framekraft] preset matrix clean — ${BUILTIN_PRESETS.length} presets × widths 320–1920 × density × motion flags`);
+      } else {
+        console.log(`[framekraft] ${violations.length} preset-matrix violations:`);
+        for (const v of violations.slice(0, 40)) {
+          console.log(
+            `  ${v.rule} ${v.preset} @${v.width}px (density:${v.lowDensity} rm:${v.reducedMotion} voice:${v.voice}) — ${v.detail}`,
+          );
+        }
+        if (violations.length > 40) console.log(`  … and ${violations.length - 40} more`);
+      }
+      if (violations.length > 0) process.exitCode = 1;
+      break;
+    }
+    case "verify": {
+      const result = verifyCorpus();
+      for (const f of result.failures) {
+        console.log(`DRIFT ${f.name}: expected ${f.expected}…, got ${f.actual}…`);
+      }
+      console.log(
+        result.ok
+          ? `[framekraft] golden corpus verified — ${result.checked} vectors, zero drift`
+          : `[framekraft] corpus drift detected (${result.failures.length}/${result.checked})`,
+      );
+      if (!result.ok) process.exitCode = 1;
+      break;
+    }
+    case "golden": {
+      const wantsUpdate = arg === "--update" || rest.includes("--update");
+      if (!wantsUpdate) throw new Error("usage: framekraft golden --update");
+      const file = updateCorpus();
+      const result = verifyCorpus(file);
+      console.log(`[framekraft] corpus regenerated → ${file} (${result.checked} vectors, self-check ${result.ok ? "ok" : "FAILED"})`);
+      if (!result.ok) process.exitCode = 1;
       break;
     }
     case "new": {

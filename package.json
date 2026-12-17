@@ -18,7 +18,11 @@
     "framekraft:cli": "esbuild framekraft/src/cli/index.ts --bundle --platform=node --format=esm --outfile=framekraft/dist/cli.js --external:esbuild",
     "framekraft:build": "npm run framekraft:cli && node framekraft/dist/cli.js build examples/basic",
     "framekraft:dev": "npm run framekraft:cli && node framekraft/dist/cli.js dev examples/basic",
-    "framekraft:audit": "node framekraft/dist/cli.js audit examples/basic/dist/envelope.json --replay",
+    "framekraft:audit": "node framekraft/dist/cli.js audit examples/basic/dist/console/envelope.json --replay",
+    "framekraft:lint": "node framekraft/dist/cli.js lint-presets",
+    "framekraft:verify": "node framekraft/dist/cli.js verify",
+    "framekraft:golden": "node framekraft/dist/cli.js golden",
+    "framekraft:package": "cd framekraft && node scripts/build-package.mjs",
     "framekraft:new": "node framekraft/dist/cli.js new"
   },
   "dependencies": {

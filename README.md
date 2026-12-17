@@ -196,3 +196,21 @@ public/                  PWA manifest, service worker, icons
 - The PWA ships a single vector icon (`public/icons/icon.svg`); generate
   PNG fallbacks (192/512, maskable) with any SVG rasterizer if you need legacy
   Android install prompts.
+
+## The framework (`framekraft/`)
+
+This repository also contains **Framekraft the framework** — a standalone
+deterministic generative-UI frontend framework (kernel core, signals runtime,
+JSX authoring, CLI, React bridge) that competes at the same layer as
+React/Next, Astro, SvelteKit, Solid, and Qwik. The app in `src/` + `api/` is
+the reference implementation and living spec of the kernel semantics.
+
+```bash
+npm run framekraft:build   # bundle + prerender examples/basic to dist/
+npm run framekraft:dev     # dev server with envelope prerender on rebuild
+npm run framekraft:audit   # verify + replay the sealed envelope
+```
+
+A user app is a `framekraft.config.ts` plus `.tsx` stage files — see
+`examples/basic/` and the architecture/contract documentation in
+`framekraft/README.md` and `framekraft/FRAMEWORK.md`.

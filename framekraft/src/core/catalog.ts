@@ -61,10 +61,10 @@ export const BUILTIN_PRESETS: PresetDefinition[] = [
     requires: { series: 0.25 },
     panels: [
       { id: "kpi-strip", kind: "kpi", zone: "Z1", rect: { x: 0, y: 0, w: 100, h: 15 }, title: "LIVE METRICS", binding: "theta.kpi.series", modality: "TEXT", focalWeight: 0.55, contentKey: "ops-kpis" },
-      { id: "main-stage", kind: "chart", zone: "Z1", rect: { x: 0, y: 17, w: 63, h: 55 }, rectNarrow: { x: 0, y: 17, w: 100, h: 34 }, title: "CONTACT RATE / 24H", binding: "theta.chart.series", modality: "MOTION", focalWeight: 0.85, contentKey: "ops-chart" },
-      { id: "side-rail", kind: "rail", zone: "Z2", rect: { x: 65, y: 17, w: 35, h: 55 }, rectNarrow: { x: 0, y: 53, w: 100, h: 26 }, title: "SIGNAL FEED", binding: "theta.list.alerts", modality: "TEXT", focalWeight: 0.4, contentKey: "alert-rail" },
-      { id: "action-card", kind: "action", zone: "Z3", rect: { x: 0, y: 74, w: 37, h: 26 }, rectNarrow: { x: 0, y: 81, w: 100, h: 19 }, title: "ESCALATION", binding: "theta.action.escalate", modality: "TEXT", focalWeight: 0.7, contentKey: "escalate-action" },
-      { id: "bottom-drawer", kind: "table", zone: "Z2", rect: { x: 39, y: 74, w: 61, h: 26 }, rectNarrow: { x: 0, y: 61, w: 100, h: 19 }, title: "QUEUE DEPTH BY SKILL", binding: "theta.table.queue", modality: "TEXT", focalWeight: 0.3, contentKey: "queue-table" },
+      { id: "main-stage", kind: "chart", zone: "Z1", rect: { x: 0, y: 17, w: 63, h: 55 }, rectNarrow: { x: 0, y: 16, w: 100, h: 32 }, title: "CONTACT RATE / 24H", binding: "theta.chart.series", modality: "MOTION", focalWeight: 0.85, contentKey: "ops-chart" },
+      { id: "side-rail", kind: "rail", zone: "Z2", rect: { x: 65, y: 17, w: 35, h: 55 }, rectNarrow: { x: 0, y: 50, w: 100, h: 18 }, title: "SIGNAL FEED", binding: "theta.list.alerts", modality: "TEXT", focalWeight: 0.4, contentKey: "alert-rail" },
+      { id: "action-card", kind: "action", zone: "Z3", rect: { x: 0, y: 74, w: 37, h: 26 }, rectNarrow: { x: 0, y: 88, w: 100, h: 12 }, title: "ESCALATION", binding: "theta.action.escalate", modality: "TEXT", focalWeight: 0.7, contentKey: "escalate-action" },
+      { id: "bottom-drawer", kind: "table", zone: "Z2", rect: { x: 39, y: 74, w: 61, h: 26 }, rectNarrow: { x: 0, y: 70, w: 100, h: 16 }, title: "QUEUE DEPTH BY SKILL", binding: "theta.table.queue", modality: "TEXT", focalWeight: 0.3, contentKey: "queue-table" },
     ],
   },
   {
@@ -88,11 +88,11 @@ export const BUILTIN_PRESETS: PresetDefinition[] = [
       bias: 0.05,
     },
     panels: [
-      { id: "media-hero", kind: "media", zone: "Z1", rect: { x: 0, y: 0, w: 58, h: 64 }, rectNarrow: { x: 0, y: 0, w: 100, h: 34 }, title: "MERIDIAN ONE", binding: "theta.media.hero", modality: "VIDEO", focalWeight: 0.8, contentKey: "hero-media" },
-      { id: "main-stage", kind: "qa", zone: "Z2", rect: { x: 60, y: 0, w: 40, h: 40 }, rectNarrow: { x: 0, y: 36, w: 100, h: 26 }, title: "NARRATIVE", binding: "theta.text.headline", modality: "TEXT", focalWeight: 0.75, contentKey: "hero-copy" },
-      { id: "kpi-strip", kind: "kpi", zone: "Z1", rect: { x: 60, y: 42, w: 40, h: 22 }, rectNarrow: { x: 0, y: 64, w: 100, h: 16 }, title: "PROOF", binding: "theta.kpi.scalar", modality: "TEXT", focalWeight: 0.5, contentKey: "proof-kpis" },
-      { id: "action-card", kind: "action", zone: "Z3", rect: { x: 0, y: 66, w: 30, h: 34 }, rectNarrow: { x: 0, y: 82, w: 100, h: 18 }, title: "PRIMARY CTA", binding: "theta.action.primary", modality: "TEXT", focalWeight: 0.95, contentKey: "primary-action" },
-      { id: "side-rail", kind: "rail", zone: "Z2", rect: { x: 32, y: 66, w: 68, h: 34 }, rectNarrow: { x: 0, y: 70, w: 100, h: 11 }, title: "DISCOVERY", binding: "theta.list.paths", modality: "TEXT", focalWeight: 0.35, contentKey: "discovery-rail" },
+      { id: "media-hero", kind: "media", zone: "Z1", rect: { x: 0, y: 0, w: 58, h: 64 }, rectNarrow: { x: 0, y: 0, w: 100, h: 32 }, title: "MERIDIAN ONE", binding: "theta.media.hero", modality: "VIDEO", focalWeight: 0.8, contentKey: "hero-media" },
+      { id: "main-stage", kind: "qa", zone: "Z2", rect: { x: 60, y: 0, w: 40, h: 40 }, rectNarrow: { x: 0, y: 34, w: 100, h: 22 }, title: "NARRATIVE", binding: "theta.text.headline", modality: "TEXT", focalWeight: 0.75, contentKey: "hero-copy" },
+      { id: "kpi-strip", kind: "kpi", zone: "Z1", rect: { x: 60, y: 42, w: 40, h: 22 }, rectNarrow: { x: 0, y: 58, w: 100, h: 12 }, title: "PROOF", binding: "theta.kpi.scalar", modality: "TEXT", focalWeight: 0.5, contentKey: "proof-kpis" },
+      { id: "action-card", kind: "action", zone: "Z3", rect: { x: 0, y: 66, w: 30, h: 34 }, rectNarrow: { x: 0, y: 86, w: 100, h: 14 }, title: "PRIMARY CTA", binding: "theta.action.primary", modality: "TEXT", focalWeight: 0.95, contentKey: "primary-action" },
+      { id: "side-rail", kind: "rail", zone: "Z2", rect: { x: 32, y: 66, w: 68, h: 34 }, rectNarrow: { x: 0, y: 72, w: 100, h: 12 }, title: "DISCOVERY", binding: "theta.list.paths", modality: "TEXT", focalWeight: 0.35, contentKey: "discovery-rail" },
     ],
   },
   {

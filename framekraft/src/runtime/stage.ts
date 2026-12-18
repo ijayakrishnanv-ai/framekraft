@@ -1,43 +1,46 @@
 /**
- * Framekraft runtime — StageRuntime (the canonical host).
+ * Framekraft runtime — StageRuntime (the canonical host), v0.3.
  *
- * Responsibilities:
- *  1. RESUME: if the document carries a prerendered envelope
- *     (window.__FRAMEKRAFT__.envelope, injected by `framekraft build`),
- *     verify its hash and paint the sealed layout WITHOUT running the kernel.
- *     First paint is the kernel's decision, hash-verifiable — zero layout
- *     re-derivation on the client, zero CLS by construction.
- *  2. RECOMPUTE: when intent/topology/context/geometry signals change, run
- *     the Director and morph: FLIP (First-Last-Invert-Play) via
- *     transform/opacity only; panels keep stable ids across presets.
- *  3. AUTHORING SURFACE: defineStage() is what a user .tsx file exports; the
- *     same file self-mounts in the browser and stays import-safe in Node
- *     (for the CLI's prerender), so one file is the whole app.
+ * The renderer split that defines the framework:
  *
- * Testing: mountStage exposes window.__framekraft (resumed flag, latest
- * output, rerun()) so E2E tests can assert resume-without-recompute and
- * hash determinism directly. See examples/basic and FRAMEWORK.md.
+ *   GEOMETRY  applyOutput writes only style.left/top/width/height/zIndex on
+ *             EXISTING panel nodes — the only layout write there is.
+ *   CONTENT   each panel's body mounts ONCE and updates in place through
+ *             keyed reconciliation (vdom.ts). Nothing under an input's feet
+ *             is ever destroyed on an intent change — focus, caret and
+ *             selection survive, by construction, across any number of
+ *             decisions (the Phase 1 exit test proves it over 1,000).
+ *
+ * RESUME: if the document carries a prerendered v2 envelope
+ * (window.__FRAMEKRAFT__.envelope from `framekraft build`), verify its seal
+ * and paint the sealed decision's PROJECTION — without re-running the kernel.
+ * RECOMPUTE: when intent/topology/context signals change, re-run the Director
+ * and FLIP-morph; panels keep stable ids and DOM nodes across presets.
+ *
+ * Reactivity: createSignal/createEffect only — the legacy signal()/effect()
+ * API is deleted (Phase 1 ends with one reactivity model, not two).
  */
 
 import { zeroContext, zeroData, zeroIntent } from "../core/axes";
 import { BUILTIN_PRESETS, DEFAULT_PALETTE } from "../core/catalog";
 import { defaultDirectorInput, runDirector } from "../core/director";
-import { makeEnvelope, verifyEnvelope } from "../core/envelope";
+import { projectGeometry, sealEnvelope, verifyEnvelope } from "../core/envelope";
 import type { Envelope } from "../core/types";
 import type {
   ContextVector,
   DataVector,
   DirectorInput,
-  DirectorOutput,
   IntentVector,
   LayoutPanel,
   PaletteDefinition,
   PanelKind,
   PresetDefinition,
 } from "../core/types";
-import { createEffect, createRoot, onCleanup, signal } from "./signal";
+import { createEffect, createRoot, createSignal, onCleanup } from "./signal";
 import { applyPalette } from "./theme";
-import { renderInto, type VNode } from "./vdom";
+import { hydrate, reconcile, render, type VChild } from "./vdom";
+
+type DirectorResult = ReturnType<typeof runDirector>;
 
 export interface PanelCtx {
   panel: LayoutPanel;
@@ -46,7 +49,7 @@ export interface PanelCtx {
   stage: StageHandle;
 }
 
-export type PanelRenderer = (ctx: PanelCtx) => VNode;
+export type PanelRenderer = (ctx: PanelCtx) => VChild;
 
 export interface StageDefinition {
   name: string;
@@ -92,6 +95,11 @@ export function defineStage(options: DefineStageOptions): StageDefinition {
   };
 }
 
+export interface StageDebug {
+  panelNode(id: string): HTMLElement | null;
+  panelIds(): string[];
+}
+
 export interface StageHandle {
   definition: StageDefinition;
   setIntent(partial: Partial<IntentVector>): void;
@@ -100,11 +108,9 @@ export interface StageHandle {
   envelope(): Envelope | null;
   /** Force a re-run; returns the new envelope hash. */
   rerun(): string | null;
-  /**
-   * Tear the stage down: dispose every reactive effect and cleanup owned by
-   * the mount (including the ResizeObserver), remove the DOM. After destroy()
-   * the handle is inert — mounting again requires a fresh mountStage() call.
-   */
+  /** Test/audit surface: DOM access without layout thrash. */
+  __debug: StageDebug;
+  /** Tear the stage down: dispose every effect and cleanup, remove the DOM. */
   destroy(): void;
 }
 
@@ -115,28 +121,55 @@ interface FramekraftGlobal {
   __framekraft?: unknown;
 }
 
+/** What identifies a panel's content: same key ⇒ same render, skip the write. */
+function contentKeyOf(panel: LayoutPanel): string {
+  return `${panel.id}|${panel.kind}|${panel.contentKey}`;
+}
+
 export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandle {
-  const root = document.createElement("div");
-  root.className = "fw-root";
-  mount.appendChild(root);
+  // Hydration: `framekraft build` prerenders .fw-root into #stage. When the
+  // embedded envelope verifies, attach to the EXISTING DOM (replacements
+  // counted; non-zero fails in dev) instead of building a second root.
+  const prerendered = (globalThis as FramekraftGlobal).__FRAMEKRAFT__?.envelope;
+  const existingRoot = mount.querySelector<HTMLElement>(":scope > .fw-root");
+  let preRoot: HTMLElement | null = null;
+  let preEnvelope: Envelope | null = null;
+  if (existingRoot && prerendered && verifyEnvelope(prerendered)) {
+    preRoot = existingRoot;
+    preEnvelope = prerendered;
+  } else if (existingRoot) {
+    existingRoot.remove(); // stale or tampered prerender — rebuild fresh
+  }
+
+  const root = preRoot ?? document.createElement("div");
+  if (!preRoot) {
+    root.className = "fw-root";
+    mount.appendChild(root);
+  }
   applyPalette(root, def.palette);
 
-  const u = signal<IntentVector>({ ...def.initial.intent });
-  const d = signal<DataVector>({ ...def.initial.topology });
-  const c = signal<ContextVector>({ ...def.initial.context });
-  const geom = signal<{ width: number; height: number }>({
+  const [u, setU] = createSignal<IntentVector>({ ...def.initial.intent });
+  const [d, setD] = createSignal<DataVector>({ ...def.initial.topology });
+  const [c, setC] = createSignal<ContextVector>({ ...def.initial.context });
+  const [geom, setGeom] = createSignal<{ width: number; height: number }>({
     width: mount.clientWidth || 1280,
     height: mount.clientHeight || 800,
   });
 
-  const panelsEl = document.createElement("div");
-  panelsEl.className = "fw-stage";
-  root.appendChild(panelsEl);
+  const panelsEl = root.querySelector<HTMLElement>(":scope > .fw-stage") ?? document.createElement("div");
+  if (!panelsEl.parentElement) {
+    panelsEl.className = "fw-stage";
+    root.appendChild(panelsEl);
+  }
 
   let currentLayout: LayoutPanel[] = [];
   let currentEnvelope: Envelope | null = null;
-  let lastOutput: DirectorOutput | null = null;
+  let lastHash: string | null = null;
   let resumed = false;
+  let hydrationReplacements = 0;
+
+  /** Per-panel content state: mounted once, reconciled after. */
+  const contentState = new Map<string, { key: string; vchild: VChild; body: HTMLElement }>();
 
   function buildInput(): DirectorInput {
     return defaultDirectorInput({
@@ -144,7 +177,6 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       d: d(),
       c: c(),
       temperature: def.temperature,
-      stage: geom(),
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: def.catalog,
     });
@@ -163,17 +195,46 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     return node;
   }
 
+  /**
+   * Content mounts once: the first time a panel appears we render into its
+   * body; afterwards the SAME body node is updated by reconciliation, and if
+   * the panel's content identity (id|kind|contentKey) is unchanged we skip
+   * the write entirely. Geometry is applied to the panel node only.
+   */
   function paintPanelContent(panel: LayoutPanel, handle: StageHandle) {
     const node = panelNode(panel);
-    const body = node.querySelector<HTMLElement>(".fw-panel-body");
-    if (!body) return;
+    let body = node.querySelector<HTMLElement>(".fw-panel-body");
+    if (!body) {
+      body = document.createElement("div");
+      body.className = "fw-panel-body";
+      node.appendChild(body);
+    }
+    const key = contentKeyOf(panel);
+    const state = contentState.get(panel.id);
+    if (state && state.key === key) return; // content identity unchanged — hands off
+
     const renderer = def.renderers[panel.kind] ?? def.renderers["__fallback"];
-    renderInto(
-      body,
-      renderer
-        ? renderer({ panel, content: def.data[panel.contentKey], palette: def.palette, stage: handle })
-        : { type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] },
-    );
+    const vchild: VChild = renderer
+      ? renderer({ panel, content: def.data[panel.contentKey], palette: def.palette, stage: handle })
+      : { type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] };
+
+    if (state) {
+      reconcile(body, toChildArray(state.vchild), toChildArray(vchild));
+      state.key = key;
+      state.vchild = vchild;
+    } else {
+      body.replaceChildren(render(vchild));
+      contentState.set(panel.id, { key, vchild, body });
+    }
+  }
+
+  function toChildArray(vchild: VChild): VChild[] {
+    if (vchild === null || vchild === undefined || typeof vchild === "boolean") return [];
+    return [vchild];
+  }
+
+  function dropPanel(id: string) {
+    contentState.delete(id);
   }
 
   function positionPanel(node: HTMLElement, panel: LayoutPanel) {
@@ -186,7 +247,7 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     s.zIndex = String(ZONE_Z[panel.zone] ?? 2);
   }
 
-  function applyOutput(output: DirectorOutput, flip: boolean, handle: StageHandle) {
+  function applyLayout(layout: LayoutPanel[], flip: boolean, handle: StageHandle) {
     const before = new Map<string, DOMRect>();
     if (flip) {
       for (const node of panelsEl.querySelectorAll<HTMLElement>("[data-fw-panel]")) {
@@ -194,26 +255,29 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       }
     }
 
-    const nextIds = new Set(output.layout.map(p => p.id));
+    const nextIds = new Set(layout.map(p => p.id));
     for (const node of [...panelsEl.querySelectorAll<HTMLElement>("[data-fw-panel]")]) {
       const id = node.dataset.fwPanel ?? "";
       if (!nextIds.has(id)) {
         node.classList.add("fw-exit");
+        dropPanel(id);
         setTimeout(() => node.remove(), 240);
       }
     }
 
-    for (const panel of output.layout) {
+    for (const panel of layout) {
       const node = panelNode(panel);
       node.classList.remove("fw-enter");
       positionPanel(node, panel);
       paintPanelContent(panel, handle);
     }
+    currentLayout = layout;
 
     if (flip) {
-      for (const delta of output.morph.deltas) {
-        const node = panelsEl.querySelector<HTMLElement>(`[data-fw-panel="${delta.id}"]`);
-        const first = before.get(delta.id);
+      for (const p of layout) {
+        if (!before.has(p.id)) continue;
+        const node = panelsEl.querySelector<HTMLElement>(`[data-fw-panel="${p.id}"]`);
+        const first = before.get(p.id);
         if (!node || !first) continue;
         const last = node.getBoundingClientRect();
         const dx = first.left - last.left;
@@ -227,35 +291,45 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
         node.style.transition = "";
         node.style.transform = "";
       }
-      for (const id of output.morph.entered) {
-        panelsEl.querySelector(`[data-fw-panel="${id}"]`)?.classList.add("fw-enter");
+      for (const p of layout) {
+        if (!before.has(p.id)) {
+          panelsEl.querySelector(`[data-fw-panel="${p.id}"]`)?.classList.add("fw-enter");
+        }
       }
     }
-    currentLayout = output.layout;
   }
 
   const handle: StageHandle = {
     definition: def,
     setIntent(partial) {
-      u.set(prev => ({ ...prev, ...partial }));
+      setU(prev => ({ ...prev, ...partial }));
     },
     setTopology(partial) {
-      d.set(prev => ({ ...prev, ...partial }));
+      setD(prev => ({ ...prev, ...partial }));
     },
     setContext(partial) {
-      c.set(prev => ({ ...prev, ...partial }));
+      setC(prev => ({ ...prev, ...partial }));
     },
     envelope() {
       return currentEnvelope;
     },
     rerun() {
       const input = buildInput();
-      const output = runDirector(input, { previous: currentLayout });
-      lastOutput = output;
-      currentEnvelope = makeEnvelope(input, output);
-      applyOutput(output, true, handle);
-      publishDebug();
+      const output = runDirector(input, { previous: currentLayout, stage: geom() });
+      lastHash = output.envelopeHash;
+      // Chain the session log: each rerun seals after the previous hash.
+      currentEnvelope = { ...sealEnvelope(output.decision, currentEnvelope?.hash ?? null), geometry: output.geometry };
+      applyLayout(layoutFrom(output), true, handle);
+      publishDebug(output);
       return output.envelopeHash;
+    },
+    __debug: {
+      panelNode(id) {
+        return panelsEl.querySelector<HTMLElement>(`[data-fw-panel="${id}"]`);
+      },
+      panelIds() {
+        return [...panelsEl.querySelectorAll<HTMLElement>("[data-fw-panel]")].map(n => n.dataset.fwPanel ?? "");
+      },
     },
     destroy() {
       disposeStage?.();
@@ -264,74 +338,112 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     },
   };
 
-  function publishDebug() {
+  function publishDebug(output: DirectorResult | null) {
     const g = globalThis as FramekraftGlobal;
     g.__framekraft = {
       name: def.name,
       resumed,
-      envelopeHash: currentEnvelope?.envelopeHash ?? null,
-      selectedId: lastOutput?.selectedId ?? null,
+      envelopeHash: lastHash,
+      selectedId: output?.decision.selectedId ?? currentEnvelope?.decision.selectedId ?? null,
       panelCount: currentLayout.length,
+      replacements: hydrationReplacements,
       rerun: () => handle.rerun(),
-      get output() {
-        return lastOutput;
-      },
       get envelope() {
         return currentEnvelope;
       },
     };
   }
 
-  // 1) Resume from a prerendered envelope when present and intact.
-  const prerendered = (globalThis as FramekraftGlobal).__FRAMEKRAFT__?.envelope;
-  if (prerendered && verifyEnvelope(prerendered)) {
-    lastOutput = prerendered.output;
-    applyOutput(prerendered.output, false, handle);
-    currentEnvelope = prerendered;
+  // 1) Resume: hydrate the prerendered DOM against the sealed decision.
+  if (preEnvelope) {
+    const projection = projectGeometry(preEnvelope.decision, geom());
+    const layout = layoutFromProjection(preEnvelope.decision, projection);
+    let replacements = 0;
+    for (const panel of layout) {
+      let node = panelsEl.querySelector<HTMLElement>(`[data-fw-panel="${panel.id}"]`);
+      let created = false;
+      if (!node) {
+        node = document.createElement("section");
+        node.className = "fw-panel";
+        node.dataset.fwPanel = panel.id;
+        panelsEl.appendChild(node);
+        created = true;
+      }
+      positionPanel(node, panel);
+      let body = node.querySelector<HTMLElement>(".fw-panel-body");
+      if (!body) {
+        body = document.createElement("div");
+        body.className = "fw-panel-body";
+        node.appendChild(body);
+      }
+      const key = contentKeyOf(panel);
+      const renderer = def.renderers[panel.kind] ?? def.renderers["__fallback"];
+      const vchild: VChild = renderer
+        ? renderer({ panel, content: def.data[panel.contentKey], palette: def.palette, stage: handle })
+        : { type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] };
+      // hydrate(mount, node) expects mount to BE the node the vnode renders
+      // (same contract as the unit test: firstElementChild ↔ vnode). The
+      // renderer's root corresponds to the body's first element child.
+      const pre = body.firstElementChild as HTMLElement | null;
+      if (pre && vchild !== null && vchild !== undefined && typeof vchild !== "boolean") {
+        const result = hydrate(pre, vchild);
+        replacements += result.replacements + (created ? 1 : 0);
+      } else {
+        body.replaceChildren(render(vchild));
+        replacements += 1; // prerendered content missing — had to create it
+      }
+      contentState.set(panel.id, { key, vchild, body });
+    }
+    currentLayout = layout;
+    currentEnvelope = { ...preEnvelope, geometry: projection };
+    lastHash = preEnvelope.hash;
     resumed = true;
+    if (replacements > 0) {
+      // Dev gate: hydration must replace NOTHING — a non-zero count means the
+      // prerender and the client templates diverged, and the promise of zero
+      // lost state is broken.
+      console.error(`[framekraft] hydration replaced ${replacements} node(s) — prerender/client template mismatch`);
+    }
+    hydrationReplacements = replacements;
   } else {
     handle.rerun();
   }
-  publishDebug();
+  publishDebug(null);
 
-  // 2) Recompute on vector changes. All reactive scope lives under one
-  //    stage root so destroy() tears everything down deterministically.
+  // 2) Recompute on vector changes; all reactive scope under one stage root.
   let scheduled = false;
   const scheduleRerun = () => {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => {
+    // Microtask (not rAF): jsdom/test hosts have no rAF, and the batching
+    // rule already coalesces a burst of writes into one Director run.
+    queueMicrotask(() => {
       scheduled = false;
       handle.rerun();
     });
   };
   let disposeStage: (() => void) | null = null;
-  createRoot((dispose) => {
+  createRoot(dispose => {
     disposeStage = dispose;
     let firstRun = true;
     createEffect(() => {
-      // Read every driver signal; the effect re-runs (microtask) when any
-      // of them moves, and rAF coalesces bursts into one Director run.
       u();
       d();
       c();
       geom();
-      // The initial synchronous run must not trigger a recompute — on a
-      // resumed envelope that would re-derive a layout the server sealed.
       if (firstRun) {
         firstRun = false;
         return;
       }
       scheduleRerun();
     });
-    // 3) Geometry tracking — observer dies with the stage.
     if (typeof ResizeObserver !== "undefined") {
       const ro = new ResizeObserver(entries => {
         for (const entry of entries) {
           const w = Math.round(entry.contentRect.width);
           const h = Math.round(entry.contentRect.height);
           if (Math.abs(w - geom().width) > 1 || Math.abs(h - geom().height) > 1) {
-            geom.set({ width: w, height: h });
+            setGeom({ width: w, height: h });
           }
         }
       });
@@ -340,8 +452,8 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     }
   });
 
-  // 4) Intent chips chrome (quick-intent router from the reference console).
-  if (def.chips.length) {
+  // 3) Intent chips chrome (prerendered markup already carries the chips).
+  if (def.chips.length && !preRoot) {
     const bar = document.createElement("div");
     bar.className = "fw-chips";
     bar.setAttribute("role", "group");
@@ -352,11 +464,8 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       btn.className = "fw-chip";
       btn.textContent = chip.label;
       btn.addEventListener("click", () => {
-        // Chips are complete intent expressions: they REPLACE the vector,
-        // not merge into it — "Compare plans" means comparison, not
-        // comparison-plus-whatever-was-there.
-        u.set({ ...zeroIntent(), ...chip.intent });
-        if (chip.context) c.set({ ...zeroContext(), ...chip.context });
+        setU({ ...zeroIntent(), ...chip.intent });
+        if (chip.context) setC({ ...zeroContext(), ...chip.context });
       });
       bar.appendChild(btn);
     }
@@ -364,4 +473,19 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
   }
 
   return handle;
+}
+
+/** LayoutPanels for a fresh Director run: declarative specs + solved boxes. */
+function layoutFrom(output: DirectorResult): LayoutPanel[] {
+  const boxes = new Map(output.geometry.boxes.map(b => [b.id, b.box]));
+  return output.decision.panels.map(spec => ({
+    ...spec,
+    rect: boxes.get(spec.id) ?? spec.rect,
+  }));
+}
+
+/** LayoutPanels for a resumed envelope: sealed specs + recomputed projection. */
+function layoutFromProjection(decision: DirectorResult["decision"], projection: { boxes: { id: string; box: LayoutPanel["rect"] }[] }): LayoutPanel[] {
+  const boxes = new Map(projection.boxes.map(b => [b.id, b.box]));
+  return decision.panels.map(spec => ({ ...spec, rect: boxes.get(spec.id) ?? spec.rect }));
 }

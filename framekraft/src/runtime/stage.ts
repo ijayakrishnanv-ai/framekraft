@@ -27,6 +27,7 @@ import { builtinPropRegistry } from "../registry/builtin";
 import type { PropDecl, PropRegistry } from "../registry/prop";
 import { resolveRenderer } from "../registry/resolve";
 import type { DataSource } from "../data/source";
+import { playTracks } from "./motion";
 import { defaultDirectorInput, runDirector } from "../core/director";
 import { projectGeometry, sealEnvelope, verifyEnvelope } from "../core/envelope";
 import type { Envelope } from "../core/types";
@@ -186,6 +187,12 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
   const [u, setU] = createSignal<IntentVector>({ ...def.initial.intent });
   const [d, setD] = createSignal<DataVector>({ ...def.initial.topology });
   const [c, setC] = createSignal<ContextVector>({ ...def.initial.context });
+  /** Reduced motion from the context vector OR the platform preference. */
+  const prefersReducedMotion = () => {
+    if (c().reducedMotion >= 0.6) return true;
+    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  };
+
   const [geom, setGeom] = createSignal<{ width: number; height: number }>({
     width: mount.clientWidth || 1280,
     height: mount.clientHeight || 800,
@@ -355,6 +362,9 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       // Chain the session log: each rerun seals after the previous hash.
       currentEnvelope = { ...sealEnvelope(output.decision, currentEnvelope?.hash ?? null), geometry: output.geometry };
       applyLayout(layoutFrom(output), true, handle);
+      // Choreography: the sealed plan, executed. Reduced motion collapses the
+      // tracks to their end state instead of dropping the composition.
+      playTracks(panelsEl, output.morph.tracks, { reducedMotion: prefersReducedMotion() });
       publishDebug(output);
       return output.envelopeHash;
     },

@@ -8,8 +8,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  BUILTIN_PRESETS, BUILTIN_PROPS, PROP_CSS, defineStage, flushSync, mountStage,
+  BUILTIN_PRESETS, BUILTIN_PROPS, defineStage, flushSync, mountStage,
 } from "../src/index";
+// The stylesheet is a build-time artefact, not part of the app bundle.
+import { PROP_CSS } from "../src/registry/props.css";
 import type { StageHandle } from "../src/index";
 
 let host: HTMLElement;

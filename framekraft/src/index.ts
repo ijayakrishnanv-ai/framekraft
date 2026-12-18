@@ -24,6 +24,10 @@ export { appendEnvelope, verifyChain } from "./core/chain";
 export type { ChainVerification } from "./core/chain";
 export { INTENT_CHIPS, clamp01, routeIntentText } from "./core/intent";
 export { planMorph } from "./core/morph";
+export { collapseTracks, entryTracks, sampleTrack, trackDone } from "./core/motion";
+export type { MotionState } from "./core/motion";
+export { playTracks } from "./runtime/motion";
+export type { MotionOptions } from "./runtime/motion";
 export { maskPreset, scorePresets, selectPreset } from "./core/score";
 export { solveLayout } from "./core/solve";
 export { lintPresets } from "./core/lint";
@@ -41,7 +45,6 @@ export { PROP_MIN_FLOOR, PropRegistry } from "./registry/prop";
 export type { PropDecl, PropSchema, RegistryViolation } from "./registry/prop";
 export { BUILTIN_PROPS, builtinPropRegistry } from "./registry/builtin";
 export { BUILTIN_RENDERERS } from "./registry/renderers";
-export { PROP_CSS } from "./registry/props.css";
 
 // --- vdom / authoring ---
 export {

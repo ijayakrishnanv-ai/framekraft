@@ -9,7 +9,8 @@
  * decides WHAT moves, never touches the DOM.
  */
 
-import type { ContextVector, LayoutPanel, MorphPlan, PanelRect, Track } from "./types";
+import { entryTracks } from "./motion";
+import type { ContextVector, LayoutPanel, MorphPlan, PanelRect } from "./types";
 
 export function planMorph(
   previous: LayoutPanel[],
@@ -37,9 +38,8 @@ export function planMorph(
   for (const p of previous) {
     if (!nextById.has(p.id)) exited.push(p.id);
   }
-  // Motion tracks are authored on the preset (PanelSpec.tracks) and sampled by
-  // runtime/motion.ts. The plan carries the ones that survive the morph; v1
-  // emits none from the diff itself.
-  const tracks: Track[] = [];
+  // Choreography: panels that just appeared rise in, staggered by their order
+  // in the plan. Deterministic — the offset is the index, not a timer.
+  const tracks = entryTracks(entered);
   return { deltas, entered, exited, tracks };
 }

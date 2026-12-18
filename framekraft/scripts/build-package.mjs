@@ -43,7 +43,10 @@ for (const e of entries) {
   await esbuild.build({
     ...common,
     platform: e.platform ?? "browser",
-    entryPoints: [e.entry],
+    // Absolute entry points: esbuild captures absWorkingDir when its module
+    // loads, which is before the chdir above, so a relative entry resolves
+    // against whatever directory the script was invoked from.
+    entryPoints: [join(pkgRoot, e.entry)],
     outfile: join(dist, e.out),
     ...(e.external ? { external: e.external } : {}),
     ...(e.banner ? { banner: { js: e.banner } } : {}),

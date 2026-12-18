@@ -18,6 +18,7 @@ import { auditEnvelope } from "./audit";
 import { buildApp } from "./build";
 import { devApp } from "./dev";
 import { updateCorpus, verifyCorpus } from "./golden";
+import { lintRegistry } from "./registry";
 import { scaffoldApp } from "./scaffold";
 
 const HELP = `framekraft ${FRAMEKRAFT_VERSION} — deterministic generative-UI framework
@@ -25,8 +26,9 @@ const HELP = `framekraft ${FRAMEKRAFT_VERSION} — deterministic generative-UI f
 usage:
   framekraft build <appDir> [--force <FW-###>]   bundle + prerender to dist/
   framekraft dev <appDir> [port]                 dev server (rebuilds + prerenders)
-  framekraft audit <envelope.json>               verify seal  [--replay] [--json]
+  framekraft audit <envelope.json>               verify seal  [--replay] [--json] [--chain]
   framekraft lint-presets [--json]               catalog matrix sweep
+  framekraft lint-registry [module.ts]           prop-contract gate (exit 1 on violations)
   framekraft verify                              golden-vector corpus check
   framekraft golden --update                     regenerate the corpus
   framekraft new <dir>                           scaffold a new app
@@ -53,8 +55,13 @@ async function main() {
     }
     case "audit": {
       const flags = new Set(rest);
-      if (!arg) throw new Error("usage: framekraft audit <envelope.json> [--replay] [--json]");
-      auditEnvelope(arg, flags.has("--replay"), flags.has("--json"));
+      if (!arg) throw new Error("usage: framekraft audit <envelope.json> [--replay] [--json] [--chain]");
+      auditEnvelope(arg, flags.has("--replay"), flags.has("--json"), flags.has("--chain"));
+      break;
+    }
+    case "lint-registry": {
+      const { violations } = await lintRegistry(arg);
+      if (violations.length > 0) process.exitCode = 1;
       break;
     }
     case "lint-presets": {

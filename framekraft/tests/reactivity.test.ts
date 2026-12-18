@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { batch, createEffect, createMemo, createRoot, createSignal, onCleanup, untrack } from "../src/runtime/signal";
+import { batch, createEffect, createMemo, createRoot, createSignal, flushSync, onCleanup, untrack } from "../src/runtime/signal";
 
 const tick = () => new Promise<void>(resolve => queueMicrotask(() => resolve()));
 
@@ -67,6 +67,21 @@ describe("createSignal / createEffect", () => {
     setA(1);
     await tick();
     expect(fn.mock.calls.length).toBe(calls + 1);
+  });
+});
+
+describe("flushSync", () => {
+  it("drains pending effects synchronously (prerenderer determinism)", () => {
+    const [a, setA] = createSignal(0);
+    const seen: number[] = [];
+    createEffect(() => {
+      seen.push(a());
+    });
+    seen.length = 0;
+    setA(42);
+    expect(seen).toEqual([]); // still deferred
+    flushSync();
+    expect(seen).toEqual([42]); // now drained, no microtask wait
   });
 });
 

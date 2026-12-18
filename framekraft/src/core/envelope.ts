@@ -1,23 +1,44 @@
 /**
- * Framekraft core — decision envelope sealing and verification.
+ * Framekraft core — envelope v2: sealed decision, projection, chain.
  *
- * Every Director run is sealed: SHA-256 over the canonical serialization of
- * { v, input, output-core }. "Canonical" means object keys sorted at every
- * depth and no insignificant whitespace — so the same decision hashes to the
- * same digest on every platform (browser, Node, edge, and the future Rust
- * kernel). `output-core` deliberately EXCLUDES:
- *   - timings   — injected by the caller, advisory metadata;
- *   - morph     — derived presentation state (deltas vs. the client's previous
- *                 layout), recomputed live and never part of the decision.
- * so `audit --replay` recomputes a bit-identical hash offline, and a client
- * re-run over unchanged vectors reproduces the prerendered hash exactly.
+ * The v1 envelope sealed {input, output} including geometry — so a phone
+ * resumed a desktop layout and never re-solved. v2 seals the DECISION only:
  *
- * Testing: golden-vector corpus = (input, expectedHash) pairs; tamper any
- * sealed field and verifyEnvelope must fail.
+ *   seal   = { v:2, kernel, catalog, axes, decision, prevHash }
+ *   hash   = SHA-256(canonical(seal))
+ *
+ * Geometry is a PROJECTION of (decision.selectedId, container, context): the
+ * client computes it per container, and verifyEnvelope recomputes it from the
+ * sealed decision and compares. One decision at 390px and 1440px = one hash,
+ * two correct layouts. content: panelId → content hash rides unsealed for the
+ * build's integrity manifest.
+ *
+ * Versions (R5): kernel (FRAMEKRAFT_VERSION), catalog (content hash of the
+ * catalog actually scored, 16 hex chars), axes (AXES_VERSION) are all inside
+ * the seal — an envelope announces exactly what decided it.
+ *
+ * Chaining (R6): appendEnvelope carries prevHash = the previous envelope's
+ * hash, making an append-only decision log; verifyChain checks both each
+ * envelope's seal and the hash continuity. Tamper at record N breaks AT N.
+ *
+ * Integrity vs origin (R7): the seal proves the envelope was not altered
+ * after sealing — anyone can verify offline with the dependency-free
+ * verifier. It does NOT prove who sealed it: a tamperer with the project
+ * code can reseal. Authenticity (HMAC/KMS) is deliberately left to hosted
+ * deployments and documented as such.
  */
 
+import { AXES_VERSION } from "./axes";
 import { sha256Hex } from "./sha256";
-import type { DirectorInput, DirectorOutput, Envelope } from "./types";
+import { solveLayout } from "./solve";
+import { FRAMEKRAFT_VERSION } from "./version";
+import type {
+  ContextVector,
+  Decision,
+  Envelope,
+  GeometryProjection,
+  PresetDefinition,
+} from "./types";
 
 /** Canonical JSON: sorted object keys at every depth, no extra whitespace. */
 export function canonicalStringify(value: unknown): string {
@@ -37,31 +58,73 @@ export function canonicalStringify(value: unknown): string {
   return `{${keys.map(k => `${JSON.stringify(k)}:${canonicalStringify(obj[k])}`).join(",")}}`;
 }
 
-/** The subset of the output covered by the seal — timings/morph excluded by design. */
-function sealableOutput(output: DirectorOutput) {
+/** Content hash of the catalog actually scored — identifies it in the seal. */
+export function catalogHash(catalog: PresetDefinition[]): string {
+  return sha256Hex(canonicalStringify(catalog)).slice(0, 16);
+}
+
+/** The exact seal payload: everything here is covered by the hash. */
+function sealPayload(decision: Decision, catalog: string, prevHash: string | null) {
   return {
-    scores: output.scores,
-    selectedId: output.selectedId,
-    layout: output.layout,
-    overlaps: output.overlaps,
-    cls: output.cls,
-    wire: output.wire,
+    v: 2,
+    kernel: FRAMEKRAFT_VERSION,
+    catalog,
+    axes: AXES_VERSION,
+    decision,
+    prevHash,
   };
 }
 
-export function sealEnvelopeHash(input: DirectorInput, output: DirectorOutput): string {
-  return sha256Hex(canonicalStringify({ v: 1, input, output: sealableOutput(output) }));
+/** Seal a decision into a v2 envelope. prevHash links an append-only chain. */
+export function sealEnvelope(decision: Decision, prevHash: string | null = null): Envelope {
+  const catalog = catalogHash(decision.catalog);
+  const hash = sha256Hex(canonicalStringify(sealPayload(decision, catalog, prevHash)));
+  return { v: 2, kernel: FRAMEKRAFT_VERSION, catalog, axes: AXES_VERSION, decision, prevHash, hash };
 }
 
-export function makeEnvelope(input: DirectorInput, output: DirectorOutput): Envelope {
-  return { v: 1, input, output, envelopeHash: output.envelopeHash };
+/**
+ * Project a sealed decision onto a container. Dimension-agnostic kernel:
+ * this is the ONLY place stage geometry enters, and it is verified by
+ * recomputation in verifyEnvelope — never trusted from the wire.
+ */
+export function projectGeometry(
+  decision: Decision,
+  stage: { width: number; height: number },
+  c?: ContextVector,
+): GeometryProjection {
+  const preset = decision.catalog.find(p => p.code === decision.selectedId) ?? null;
+  const ctx: ContextVector = c ?? decision.c;
+  const solved = preset ? solveLayout(preset, ctx, stage.width) : null;
+  const panels = solved && solved.ok ? solved.panels : [];
+  return {
+    stage,
+    boxes: panels.map(p => ({ id: p.id, box: p.rect })),
+  };
 }
 
-/** Recompute the hash over a sealed envelope's contents; true iff untouched. */
+/** Recompute the seal hash over an envelope's contents; true iff untouched. */
 export function verifyEnvelope(envelope: Envelope): boolean {
   try {
-    return sealEnvelopeHash(envelope.input, envelope.output) === envelope.envelopeHash;
+    if (envelope.v !== 2) return false;
+    return sha256Hex(canonicalStringify(sealPayload(envelope.decision, envelope.catalog, envelope.prevHash))) === envelope.hash;
   } catch {
     return false;
   }
+}
+
+/**
+ * Full verification: seal intact AND the geometry (when present) recomputes
+ * bit-identically from the sealed decision. A client may ship a projected
+ * geometry alongside the envelope; the verifier never trusts it, it
+ * recomputes. Returns a structured result so the Auditor can say what broke.
+ */
+export function verifyEnvelopeFull(envelope: Envelope): { ok: boolean; reason?: string } {
+  if (!verifyEnvelope(envelope)) return { ok: false, reason: "seal hash mismatch (integrity)" };
+  if (envelope.geometry) {
+    const recomputed = projectGeometry(envelope.decision, envelope.geometry.stage);
+    if (canonicalStringify(recomputed) !== canonicalStringify(envelope.geometry)) {
+      return { ok: false, reason: "geometry projection does not recompute from the sealed decision" };
+    }
+  }
+  return { ok: true };
 }

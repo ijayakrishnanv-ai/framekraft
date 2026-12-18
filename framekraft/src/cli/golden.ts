@@ -31,7 +31,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), series: 0.9, scalar: 0.7, list: 0.6, table: 0.4 },
       c: zeroContext(),
       temperature: 0.5,
-      stage: { width: 1280, height: 800 },
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -43,7 +42,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), table: 0.9, list: 0.4 },
       c: zeroContext(),
       temperature: 0.5,
-      stage: { width: 1440, height: 900 },
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -55,7 +53,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), table: 0.9 },
       c: { ...zeroContext(), narrowViewport: 1 },
       temperature: 0.5,
-      stage: { width: 390, height: 720 },
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -67,7 +64,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), tree: 0.7, list: 0.6 },
       c: zeroContext(),
       temperature: 0.5,
-      stage: { width: 1280, height: 800 },
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -79,7 +75,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), media: 0.8, list: 0.9 },
       c: zeroContext(),
       temperature: 0.5,
-      stage: { width: 1280, height: 800 },
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -91,7 +86,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), list: 0.5, tree: 0.4 },
       c: zeroContext(),
       temperature: 0.5,
-      stage: { width: 1280, height: 800 },
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -103,7 +97,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), scalar: 0.7, series: 0.5 },
       c: { ...zeroContext(), voice: 1 },
       temperature: 0.5,
-      stage: { width: 1280, height: 800 },
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -115,7 +108,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), series: 0.9 },
       c: { ...zeroContext(), reducedMotion: 1 },
       temperature: 0.5,
-      stage: { width: 1280, height: 800 },
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -127,7 +119,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), table: 0.85, list: 0.85, scalar: 0.6 },
       c: zeroContext(),
       temperature: 0.5,
-      stage: { width: 1600, height: 900 },
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -139,7 +130,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), series: 0.9 },
       c: zeroContext(),
       temperature: 0.5,
-      stage: { width: 1280, height: 800 },
       session: { blacklist: [], forcePresetId: "FW-021", canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -151,7 +141,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), series: 0.9 },
       c: zeroContext(),
       temperature: 0.5,
-      stage: { width: 1280, height: 800 },
       session: { blacklist: ["FW-011"], forcePresetId: null, canvasVersion: 2 },
       catalog: BUILTIN_PRESETS,
     },
@@ -163,7 +152,6 @@ export const GOLDEN_SPEC: { name: string; input: DirectorInput }[] = [
       d: { ...zeroData(), series: 0.9 },
       c: { ...zeroContext(), lowDensity: 0.7 },
       temperature: 0.5,
-      stage: { width: 1280, height: 800 },
       session: { blacklist: [], forcePresetId: null, canvasVersion: 1 },
       catalog: BUILTIN_PRESETS,
     },
@@ -204,7 +192,7 @@ export function corpusPath(): string {
 export function generateCorpus(): GoldenCorpus {
   const entries = GOLDEN_SPEC.map(({ name, input }) => {
     const output = runDirector(input, { now: () => 0 }); // fixed clock: timings advisory only
-    return { name, expected: { selectedId: output.selectedId, hash: output.envelopeHash } };
+    return { name, expected: { selectedId: output.decision.selectedId, hash: output.envelopeHash } };
   });
   return {
     kernelVersion: FRAMEKRAFT_VERSION,
@@ -252,11 +240,11 @@ export function verifyCorpus(file = corpusPath()): VerifyResult {
       continue;
     }
     const output = runDirector(input, { now: () => 0 });
-    if (output.envelopeHash !== entry.expected.hash || output.selectedId !== entry.expected.selectedId) {
+    if (output.envelopeHash !== entry.expected.hash || output.decision.selectedId !== entry.expected.selectedId) {
       failures.push({
         name: entry.name,
         expected: `${entry.expected.selectedId}@${entry.expected.hash.slice(0, 16)}`,
-        actual: `${output.selectedId}@${output.envelopeHash.slice(0, 16)}`,
+        actual: `${output.decision.selectedId}@${output.envelopeHash.slice(0, 16)}`,
       });
     }
   }

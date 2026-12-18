@@ -1,22 +1,23 @@
 /**
- * Framekraft core — contract types.
+ * Framekraft core — contract types (v0.3).
  *
- * Mirrors contracts/framekraft.ts in the reference app, minus server-only
- * records (sessions, telemetry rows). Everything here is plain JSON-safe data:
- * the DirectorInput is self-contained (it embeds the catalog) so a sealed
- * envelope can be replayed offline by `framekraft audit --replay`.
+ * The six-layer constitution in one file's worth of shapes:
+ *   - Box, not Rect: a solved panel rect on a percent grid. PanelRect survives
+ *     as a deprecated alias so old catalogs still type-check during migration.
+ *   - Decision: everything the kernel decided, dimension-agnostic — geometry
+ *     is NOT in it. Same decision at 390px and 1440px = one hash, two layouts.
+ *   - Envelope v2: sealed decision + chained hash + versions (kernel/catalog/
+ *     axes), geometry as an unsealed projection verified by recomputation.
+ *   - SolveResult: the solver NEVER returns an overlapping layout — it either
+ *     repairs deterministically or reports structured violations.
+ *   - MaskOverride: who forced/blacklisted what, and why (Auditor rollback).
  *
- * Expansion:
- *  - new scoring axis  -> extend axes.ts tuples (see its header)
- *  - new panel kind    -> extend PanelKind, ship a renderer in your app
- *  - new wire protocol -> extend WireFlavor, emit in wire.ts
+ * Everything here is plain JSON-safe data: the Decision is self-contained
+ * (it embeds the catalog) so a sealed envelope can be replayed offline by
+ * `framekraft audit --replay` and by the standalone verifier script.
  */
 
-import type {
-  ContextVector,
-  DataVector,
-  IntentVector,
-} from "./axes";
+import type { ContextVector, DataVector, IntentVector } from "./axes";
 
 export type { ContextVector, DataVector, IntentVector } from "./axes";
 
@@ -37,25 +38,39 @@ export type PanelKind =
   | "readout";
 
 /** Rect in percent of stage width/height (0..100). */
-export interface PanelRect {
+export interface Box {
   x: number;
   y: number;
   w: number;
   h: number;
 }
 
+/** @deprecated Use Box. Kept so pre-v0.3 catalogs type-check during migration. */
+export type PanelRect = Box;
+
+export interface Track {
+  panelId: string;
+  /** Keyframe times are normalized offsets in [0,1] of the track duration. */
+  keyframes: { t: number; x?: number; y?: number; scale?: number; opacity?: number }[];
+  durationMs: number;
+  amplitude: number;
+}
+
 export interface PanelSpec {
   id: string;
   kind: PanelKind;
   zone: DepthStratum;
-  rect: PanelRect;
-  rectNarrow?: PanelRect;
+  /** Base rect (percent of stage). Solver may repair this within the panel's container. */
+  rect: Box;
+  rectNarrow?: Box;
   title: string;
   binding: string;
   modality: Modality;
   focalWeight: number;
   locked?: boolean;
   contentKey: string;
+  /** Minimum size the solver must respect (percent units). */
+  minSize?: { w: number; h: number };
 }
 
 export interface PaletteDefinition {
@@ -83,7 +98,7 @@ export interface PresetDefinition {
   stabilityZone: boolean;
   frame: "elevated" | "bordered" | "glass" | "frameless";
   choreography: string;
-  /** CP rank-1 factors: s_k = λ (a·u)(b·d)(g·c) + bias */
+  /** CP rank-1 factors: s_k = λ (a·u)(b·d)(g·c) + bias (float affinity; the kernel quantizes) */
   affinity: {
     lambda: number;
     a: IntentVector;
@@ -97,19 +112,39 @@ export interface PresetDefinition {
   panels: PanelSpec[];
 }
 
+/** Per-axis contribution to one preset's integer score (Auditor: WHY it won).
+ * Each field maps axis name → quantized product aᵢ·uᵢ (etc.), so the per-axis
+ * sum reconstructs the composite term exactly. */
+export interface Attribution {
+  intent: Record<string, number>;
+  data: Record<string, number>;
+  context: Record<string, number>;
+  /** Quantized composite terms, exactly as the integer path computed them. */
+  gateQ: number;
+  lambdaQ: number;
+  biasQ: number;
+  totalQ: number;
+}
+
 export interface ScoreBreakdown {
   code: string;
   name: string;
+  /** Integer score on the Q=10⁴ lattice — this, not p, is sealed. */
   s: number;
+  /** Display-only probability; NEVER sealed (Math.exp must not cross engines). */
   p: number;
   masked: boolean;
   maskReason?: string;
-  affinityDot: number;
+  /** True when a session override (force/blacklist) touched this row. */
+  overridden?: boolean;
+  attribution?: Attribution;
 }
 
-export interface StageGeometry {
-  width: number;
-  height: number;
+export interface MaskOverride {
+  presetId: string;
+  action: "force" | "blacklist";
+  by: "operator" | "auditor";
+  reason: string;
 }
 
 export interface SessionState {
@@ -118,39 +153,41 @@ export interface SessionState {
   canvasVersion: number;
 }
 
-/** Everything the Director needs for one deterministic run. */
+/** Everything the Director needs for one deterministic run. NO geometry —
+ * the stage size is a client property, projected after the decision seals. */
 export interface DirectorInput {
   u: IntentVector;
   d: DataVector;
   c: ContextVector;
   temperature: number;
-  stage: StageGeometry;
   session: SessionState;
   catalog: PresetDefinition[];
 }
 
-/** A panel with its solved rect (percent units). */
+/** A panel with its solved box (percent units). */
 export interface LayoutPanel extends PanelSpec {
-  rect: PanelRect;
+  rect: Box;
 }
 
 export interface MorphDelta {
   id: string;
-  from: PanelRect;
-  to: PanelRect;
+  from: Box;
+  to: Box;
 }
 
 export interface MorphPlan {
   deltas: MorphDelta[];
   entered: string[];
   exited: string[];
+  /** Choreography plan: per-panel motion tracks the runtime samples. */
+  tracks: Track[];
 }
 
 export interface WireOp {
   op: "upsert" | "remove";
   panelId: string;
   kind?: PanelKind;
-  rect?: PanelRect;
+  rect?: Box;
   zone?: DepthStratum;
 }
 
@@ -160,31 +197,87 @@ export interface WireDeltas {
   ops: WireOp[];
 }
 
+/** Advisory timings. Honesty contract: either measured, or labelled
+ * "modelled" in the readout — never a constant presented as telemetry. */
 export interface StageTiming {
   stage: string;
   label: string;
   us: number;
   budgetUs: number;
+  source: "measured" | "modelled";
+}
+
+/** The sealed unit of governance: WHAT was decided, not where it renders. */
+export interface Decision {
+  u: IntentVector;
+  d: DataVector;
+  c: ContextVector;
+  temperature: number;
+  session: SessionState;
+  catalog: PresetDefinition[];
+  scores: ScoreBreakdown[];
+  selectedId: string | null;
+  /** Declarative panel list of the selected preset (geometry NOT included —
+   * it is a projection of (selected preset, container, context)). */
+  panels: PanelSpec[];
+  attribution: Record<string, Attribution>;
+  overrides: MaskOverride[];
+}
+
+/** A SolveResult is a union: the solver never hands back an overlapping
+ * layout. Either ok (with any deterministic repairs it applied) or a
+ * structured violation list a caller can escalate. */
+export interface SolveRepair {
+  panelId: string;
+  from: Box;
+  to: Box;
+  passes: number;
+  reason: string;
+}
+
+export interface SolveViolation {
+  rule: "overlap" | "out-of-bounds" | "min-size" | "min-stage-width";
+  panelId: string;
+  detail: string;
+}
+
+export type SolveResult =
+  | { ok: true; panels: LayoutPanel[]; repairs: SolveRepair[] }
+  | { ok: false; violations: SolveViolation[] };
+
+/** Client-side projection of a sealed decision. NOT sealed — verified by
+ * recomputation against the sealed decision (envelope.ts). */
+export interface GeometryProjection {
+  stage: { width: number; height: number };
+  boxes: { id: string; box: Box }[];
 }
 
 export interface DirectorOutput {
-  scores: ScoreBreakdown[];
-  selectedId: string | null;
-  selected: PresetDefinition | null;
-  layout: LayoutPanel[];
-  overlaps: number;
-  cls: number;
+  decision: Decision;
+  geometry: GeometryProjection;
+  repairs: SolveRepair[];
   morph: MorphPlan;
   wire: WireDeltas;
   timings: StageTiming[];
   totalUs: number;
-  /** SHA-256 over the canonical {v, input, output-core} — see envelope.ts. */
+  /** SHA-256 of the sealed v2 envelope — see envelope.ts. */
   envelopeHash: string;
 }
 
+/** The envelope, version 2. seal = { v, kernel, catalog, axes, decision,
+ * prevHash }; geometry and timings ride along unsealed. */
 export interface Envelope {
-  v: 1;
-  input: DirectorInput;
-  output: DirectorOutput;
-  envelopeHash: string;
+  v: 2;
+  kernel: string;
+  /** Content hash of the catalog actually scored (first 16 hex of SHA-256). */
+  catalog: string;
+  /** Axes schema version (axes.ts is the frozen compatibility contract). */
+  axes: number;
+  decision: Decision;
+  prevHash: string | null;
+  /** Unsealed: recomputed per client, verified by recomputation. */
+  geometry?: GeometryProjection;
+  /** Unsealed build metadata: panel id → content hash (integrity manifest). */
+  content?: Record<string, string>;
+  hash: string;
 }

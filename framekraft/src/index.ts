@@ -32,6 +32,10 @@ export { Q, q, quantizeVector, scoreTerms } from "./core/attribution";
 export type { QuantizedAffinity, ScoreTerms } from "./core/attribution";
 export type * from "./core/types";
 
+// --- data engine ---
+export { deriveTopology, staticSource } from "./data/source";
+export type { DataDescriptor, DataResult, DataSource } from "./data/source";
+
 // --- prop registry ---
 export { PROP_MIN_FLOOR, PropRegistry } from "./registry/prop";
 export type { PropDecl, PropSchema, RegistryViolation } from "./registry/prop";

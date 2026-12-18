@@ -231,12 +231,31 @@ export async function buildApp(appDir: string, config?: FkConfig, force?: string
       throw new Error(`${stageRel} must default-export a StageDefinition from defineStage()`);
     }
 
-    // 3) decide + seal + PRERENDER REAL MARKUP (same templates as the client)
+    // 3) DATA ENGINE: resolve the source before deciding, so the prerendered
+    // decision is made over real data (and its derived topology) rather than
+    // the hand-typed fallback vectors.
+    let prerenderDef = def;
+    if (def.source) {
+      const result = await def.source.resolve({
+        intent: def.initial.intent,
+        context: def.initial.context,
+      });
+      prerenderDef = {
+        ...def,
+        data: { ...def.data, ...result.records },
+        initial: {
+          ...def.initial,
+          topology: def.deriveTopology ? result.topology : def.initial.topology,
+        },
+      };
+    }
+
+    // 3b) decide + seal + PRERENDER REAL MARKUP (same templates as the client)
     const input = defaultDirectorInput({
-      u: def.initial.intent,
-      d: def.initial.topology,
-      c: def.initial.context,
-      temperature: def.temperature,
+      u: prerenderDef.initial.intent,
+      d: prerenderDef.initial.topology,
+      c: prerenderDef.initial.context,
+      temperature: prerenderDef.temperature,
       catalog: def.catalog,
       session: { blacklist: [], forcePresetId: force ?? null, canvasVersion: 1 },
     });
@@ -249,7 +268,7 @@ export async function buildApp(appDir: string, config?: FkConfig, force?: string
     const content: Record<string, string> = {};
     const panelsHtml = layout
       .map(p => {
-        const rendered = renderPanelMarkup(p, def);
+        const rendered = renderPanelMarkup(p, prerenderDef);
         content[p.id] = rendered.contentHash;
         return rendered.html;
       })

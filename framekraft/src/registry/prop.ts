@@ -22,9 +22,23 @@
  * any violation, from Phase 4 onward for third-party packs too.
  */
 
-import type { DataVector, Modality } from "../core/types";
+import type { DataVector, LayoutPanel, Modality, PaletteDefinition } from "../core/types";
+import type { VChild } from "../runtime/vdom";
 
 /** Minimal data-shape contract: which topology axes the prop consumes. */
+/**
+ * What a prop renderer receives. Deliberately narrower than the stage's
+ * PanelCtx: a prop may read its panel, its content and the palette — it may
+ * NOT reach the stage handle, because a prop must never trigger a decision.
+ */
+export interface PropRenderCtx {
+  panel: LayoutPanel;
+  content: unknown;
+  palette: PaletteDefinition;
+}
+
+export type PropRenderer = (ctx: PropRenderCtx) => VChild;
+
 export interface PropSchema {
   /** DataVector axes this prop renders from. Empty = chrome-only prop. */
   dataAxes: (keyof DataVector)[];
@@ -42,6 +56,13 @@ export interface PropDecl {
   textAlternative: (data: unknown) => string;
   /** Substitution kind when data does not fit this prop. */
   fallback: string;
+  /**
+   * The implementation. Optional so a registry can declare a contract for a
+   * prop whose renderer lives elsewhere (the stage's own renderers map), but a
+   * registry-backed prop should provide it — that is what makes the registry
+   * shape what renders instead of only what lints.
+   */
+  render?: PropRenderer;
   /** Semver. */
   version: string;
 }

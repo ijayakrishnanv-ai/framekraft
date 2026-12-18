@@ -23,6 +23,8 @@
 
 import { zeroContext, zeroData, zeroIntent } from "../core/axes";
 import { BUILTIN_PRESETS, DEFAULT_PALETTE } from "../core/catalog";
+import { builtinPropRegistry } from "../registry/builtin";
+import type { PropDecl, PropRegistry } from "../registry/prop";
 import { defaultDirectorInput, runDirector } from "../core/director";
 import { projectGeometry, sealEnvelope, verifyEnvelope } from "../core/envelope";
 import type { Envelope } from "../core/types";
@@ -58,6 +60,8 @@ export interface StageDefinition {
   chips: { label: string; intent: Partial<IntentVector>; context?: Partial<ContextVector> }[];
   data: Record<string, unknown>;
   renderers: Partial<Record<PanelKind | (string & {}), PanelRenderer>>;
+  /** The prop registry this stage renders through. */
+  registry: PropRegistry;
   palette: PaletteDefinition;
   temperature: number;
 }
@@ -73,6 +77,8 @@ export interface DefineStageOptions {
   chips?: StageDefinition["chips"];
   data?: Record<string, unknown>;
   renderers: StageDefinition["renderers"];
+  /** Extra prop declarations, merged over the built-ins. */
+  props?: PropDecl[];
   palette?: Partial<PaletteDefinition>;
   temperature?: number;
 }
@@ -90,9 +96,48 @@ export function defineStage(options: DefineStageOptions): StageDefinition {
     chips: options.chips ?? [],
     data: options.data ?? {},
     renderers: options.renderers,
+    registry: buildRegistry(options.props),
     palette: { ...DEFAULT_PALETTE, ...options.palette },
     temperature: options.temperature ?? 0.5,
   };
+}
+
+/** Build the stage's registry: the framework's props, plus this stage's own. */
+function buildRegistry(extra?: PropDecl[]): PropRegistry {
+  const registry = builtinPropRegistry();
+  for (const decl of extra ?? []) registry.register(decl);
+  return registry;
+}
+
+/**
+ * Resolve the renderer for a panel kind. The registry is consulted FIRST, so a
+ * declared prop shapes what renders instead of only what lints. Resolution
+ * order:
+ *   1. the registry's own implementation for this kind
+ *   2. the stage's renderers map (back-compat; where example renderers live)
+ *   3. the declared fallback chain, cycle-safe
+ *   4. the stage's "__fallback"
+ */
+function resolveRenderer(
+  def: StageDefinition,
+  kind: string,
+): PanelRenderer | undefined {
+  const own = def.registry.get(kind);
+  if (own?.render) return own.render;
+  const direct = def.renderers[kind];
+  if (direct) return direct;
+
+  const seen = new Set<string>([kind]);
+  let next = own?.fallback;
+  while (next && !seen.has(next)) {
+    seen.add(next);
+    const decl = def.registry.get(next);
+    if (decl?.render) return decl.render;
+    const fallbackRenderer = def.renderers[next];
+    if (fallbackRenderer) return fallbackRenderer;
+    next = decl?.fallback;
+  }
+  return def.renderers["__fallback"];
 }
 
 export interface StageDebug {
@@ -213,7 +258,7 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     const state = contentState.get(panel.id);
     if (state && state.key === key) return; // content identity unchanged — hands off
 
-    const renderer = def.renderers[panel.kind] ?? def.renderers["__fallback"];
+    const renderer = resolveRenderer(def, panel.kind);
     const vchild: VChild = renderer
       ? renderer({ panel, content: def.data[panel.contentKey], palette: def.palette, stage: handle })
       : { type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] };
@@ -377,7 +422,7 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
         node.appendChild(body);
       }
       const key = contentKeyOf(panel);
-      const renderer = def.renderers[panel.kind] ?? def.renderers["__fallback"];
+      const renderer = resolveRenderer(def, panel.kind);
       const vchild: VChild = renderer
         ? renderer({ panel, content: def.data[panel.contentKey], palette: def.palette, stage: handle })
         : { type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] };

@@ -36,6 +36,8 @@ export type * from "./core/types";
 export { PROP_MIN_FLOOR, PropRegistry } from "./registry/prop";
 export type { PropDecl, PropSchema, RegistryViolation } from "./registry/prop";
 export { BUILTIN_PROPS, builtinPropRegistry } from "./registry/builtin";
+export { BUILTIN_RENDERERS } from "./registry/renderers";
+export { PROP_CSS } from "./registry/props.css";
 
 // --- vdom / authoring ---
 export {

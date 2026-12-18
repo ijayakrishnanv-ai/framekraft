@@ -50,6 +50,8 @@ export type PanelRect = Box;
 
 export interface Track {
   panelId: string;
+  /** Stagger offset before the track starts. Sealed, so replay is identical. */
+  delayMs?: number;
   /** Keyframe times are normalized offsets in [0,1] of the track duration. */
   keyframes: { t: number; x?: number; y?: number; scale?: number; opacity?: number }[];
   durationMs: number;

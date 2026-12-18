@@ -53,3 +53,6 @@ export function zeroData(): DataVector {
 export function zeroContext(): ContextVector {
   return { narrowViewport: 0, touchInput: 0, lowDensity: 0, reducedMotion: 0, voice: 0 };
 }
+
+/** Axis-set version — bump on any axis add/reorder; sealed into envelopes. */
+export const AXES_VERSION = 3;

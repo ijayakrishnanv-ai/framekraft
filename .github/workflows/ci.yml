@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    name: typecheck · tests · kernel gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # The repo has no lockfile yet, and the root package pulls a large
+      # React/shadcn tree that the framework itself does not need. Install
+      # only what the framework gates require, so CI stays fast and cannot be
+      # broken by an unrelated UI dependency.
+      - name: Install gate tooling
+        run: npm install --no-save --no-audit --no-fund typescript vitest jsdom esbuild
+
+      - name: Typecheck (package)
+        run: npx tsc -p framekraft/tsconfig.build.json --noEmit
+
+      - name: Tests
+        run: npx vitest run
+
+      - name: Build CLI
+        run: npx esbuild framekraft/src/cli/index.ts --bundle --platform=node --format=esm --outfile=framekraft/dist/cli.mjs --external:esbuild
+
+      - name: Preset matrix gate
+        run: node framekraft/dist/cli.mjs lint-presets
+
+      - name: Prop registry gate
+        run: node framekraft/dist/cli.mjs lint-registry examples/basic
+
+      - name: Golden corpus gate
+        run: node framekraft/dist/cli.mjs verify
+
+      - name: Build example
+        run: node framekraft/dist/cli.mjs build examples/basic
+
+      - name: Audit replay
+        run: node framekraft/dist/cli.mjs audit examples/basic/dist/console/envelope.json --replay
+
+      - name: Package build + bundle budget
+        run: |
+          node framekraft/scripts/build-package.mjs
+          SIZE=$(gzip -c framekraft/dist/index.mjs | wc -c)
+          echo "core bundle: ${SIZE} bytes gzipped (budget 25000)"
+          test "$SIZE" -lt 25000

@@ -36,7 +36,7 @@ const entries = [
   { entry: "src/index.ts", out: "index.mjs" },
   { entry: "src/jsx-runtime.ts", out: "jsx-runtime.mjs" },
   { entry: "src/host-react.tsx", out: "host-react.mjs", external: ["react", "react-dom"] },
-  { entry: "src/cli/index.ts", out: "cli.mjs", external: ["esbuild"], platform: "node" },
+  { entry: "src/cli/index.ts", out: "cli.mjs", external: ["esbuild"], platform: "node", banner: "#!/usr/bin/env node" },
 ];
 
 for (const e of entries) {
@@ -46,6 +46,7 @@ for (const e of entries) {
     entryPoints: [e.entry],
     outfile: join(dist, e.out),
     ...(e.external ? { external: e.external } : {}),
+    ...(e.banner ? { banner: { js: e.banner } } : {}),
   });
   console.log(`built dist/${e.out}`);
 }

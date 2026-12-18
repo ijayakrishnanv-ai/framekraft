@@ -173,7 +173,7 @@ export function lintPresets(catalog: PresetDefinition[], options: LintOptions = 
               reducedMotion: reducedMotion ? 1 : 0,
               voice: voice ? 1 : 0,
             };
-            if (maskPreset(preset, d, c).masked) continue;
+            if (maskPreset(preset, d, c, width).masked) continue;
             checkSolved(preset, c, width, { lowDensity, reducedMotion, voice }, violations);
           }
         }

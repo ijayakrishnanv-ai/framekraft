@@ -14,6 +14,10 @@
       "types": "./dist/jsx-runtime.d.ts",
       "import": "./dist/jsx-runtime.mjs"
     },
+    "./jsx-dev-runtime": {
+      "types": "./dist/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.mjs"
+    },
     "./host-react": {
       "types": "./dist/host-react.d.ts",
       "import": "./dist/host-react.mjs"
@@ -29,6 +33,9 @@
     "README.md",
     "FRAMEWORK.md"
   ],
+  "dependencies": {
+    "esbuild": "^0.27.7"
+  },
   "scripts": {
     "build": "node scripts/build-package.mjs",
     "lint": "node dist/cli.mjs lint-presets",

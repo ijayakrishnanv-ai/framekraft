@@ -79,6 +79,8 @@ export function runDirector(input: DirectorInput, options: RunOptions = {}): Dir
     temperature: input.temperature,
     blacklist: input.session.blacklist,
     forcePresetId: input.session.forcePresetId,
+    // Deliberately no stageWidth: container fitness is a PROJECTION concern
+    // (see solveLayout), so the sealed decision stays viewport-independent.
   };
   const scored = scorePresets(input.catalog, scoreInput);
   const t1 = now();

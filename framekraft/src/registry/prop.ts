@@ -55,7 +55,8 @@ export interface RegistryViolation {
     | "fallback-cycle"
     | "version-format"
     | "duplicate-kind"
-    | "accepts-axes";
+    | "accepts-axes"
+    | "unregistered-kind";
   kind: string;
   detail: string;
 }

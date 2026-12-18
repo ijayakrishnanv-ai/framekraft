@@ -9,9 +9,13 @@
  * decides WHAT moves, never touches the DOM.
  */
 
-import type { LayoutPanel, MorphPlan, PanelRect } from "./types";
+import type { ContextVector, LayoutPanel, MorphPlan, PanelRect, Track } from "./types";
 
-export function planMorph(previous: LayoutPanel[], next: LayoutPanel[]): MorphPlan {
+export function planMorph(
+  previous: LayoutPanel[],
+  next: LayoutPanel[],
+  _context?: ContextVector,
+): MorphPlan {
   const prevById = new Map(previous.map(p => [p.id, p]));
   const nextById = new Map(next.map(p => [p.id, p]));
   const deltas: MorphPlan["deltas"] = [];
@@ -33,5 +37,9 @@ export function planMorph(previous: LayoutPanel[], next: LayoutPanel[]): MorphPl
   for (const p of previous) {
     if (!nextById.has(p.id)) exited.push(p.id);
   }
-  return { deltas, entered, exited };
+  // Motion tracks are authored on the preset (PanelSpec.tracks) and sampled by
+  // runtime/motion.ts. The plan carries the ones that survive the morph; v1
+  // emits none from the diff itself.
+  const tracks: Track[] = [];
+  return { deltas, entered, exited, tracks };
 }

@@ -1,89 +1,89 @@
 {
-  "kernelVersion": "0.1.0",
-  "generatedAt": "2026-12-17T14:08:14.654Z",
+  "kernelVersion": "0.3.0",
+  "generatedAt": "2026-12-18T05:28:16.287Z",
   "entries": [
     {
       "name": "monitoring-command",
       "expected": {
         "selectedId": "FW-011",
-        "hash": "895e0c47dde31368cc8d593c05413031c37985d20a94051f6efef84050b7b4df"
+        "hash": "5b8124676eb0e04aa7873ce04e372ae0f584b99494d2b5bebafcd33dd9aeb04c"
       }
     },
     {
       "name": "comparison-wide",
       "expected": {
         "selectedId": "FW-017",
-        "hash": "ce1931c1537e67e4356c80c3a4b9b9a8086bed1ea66dfd4b1e1e04568cd9eafe"
+        "hash": "df112a27ea0fd281109becf10d6301284ec8d9034ac2adf803433ff1e46198fa"
       }
     },
     {
       "name": "comparison-narrow-masked",
       "expected": {
-        "selectedId": "FW-030",
-        "hash": "a35e3da0f607625364381392d18c6b0cea44e3afcee22b63cd7eaa020df9fd88"
+        "selectedId": "FW-017",
+        "hash": "fc0a87ff5687817c46d62a8ad9850ecd094e6266bfea65e450de391cd3399aeb"
       }
     },
     {
       "name": "transactional-workflow",
       "expected": {
         "selectedId": "FW-021",
-        "hash": "7025c7629a913aeac39ca7842f01b1e57858c5ac7c41d547f507ee04d51ebb5b"
+        "hash": "8b5885b13c4e05721f4c39cc28ff1f605dfd9c06ae1e724cc5bb91b93bb3bf5e"
       }
     },
     {
       "name": "exploratory-carousel",
       "expected": {
         "selectedId": "FW-024",
-        "hash": "9697fe2361bf9ed1bdc93fdcce8725298df163b0899914eda50b4787844665c7"
+        "hash": "e29e274ce74d4a47614945b9ade05049f3bdac7cd730a0270d6f6e6ec5729a40"
       }
     },
     {
       "name": "informational-brief",
       "expected": {
         "selectedId": "FW-027",
-        "hash": "14618c8aa10eb1892368896a06600d5c79accfa06eff23932f1924dde65b6201"
+        "hash": "26df73f0b82452254dcbd988412b4cd44adc49e4f6b17644891787dc1bb0e5bb"
       }
     },
     {
       "name": "voice-readout",
       "expected": {
         "selectedId": "FW-033",
-        "hash": "0cc60a80faa64321f68f1fc3765373d2d2600491efcdc3111e1e972570577d7b"
+        "hash": "7769965f1f39ee40f5e3b8310402329766a8e00c284c2cf40586cae1db42ba79"
       }
     },
     {
       "name": "reduced-motion-locks-motion",
       "expected": {
         "selectedId": "FW-033",
-        "hash": "89027116b9aca1c39a99f2b99c97f7e61f0b5f66c2bcd77405d67be00f140042"
+        "hash": "26f15d1526e4c821134630c0be549d4bd9f9bb957265fa4bb0a69e332df797d5"
       }
     },
     {
       "name": "triage-ticket",
       "expected": {
         "selectedId": "FW-030",
-        "hash": "35df0cfe5a76589c500eca4520e1a7653ea55dcdaa3eba4104f0d1fb6ce9c0c0"
+        "hash": "571306ca50cbdafa6063337f523bbcbc6fa1cceb65a1126e3c5b7f573cc086df"
       }
     },
     {
       "name": "operator-override-force",
       "expected": {
         "selectedId": "FW-021",
-        "hash": "78c0bd59bd0359bf73adf398819bf3e39867fe0667392d95532a3f0643c9c2f8"
+        "hash": "5e36f68bb704e48c84113f9d465cb8087cd25f9bb4e005b80ec168e3f5c34f3e"
       }
     },
     {
       "name": "auditor-rollback-blacklist",
       "expected": {
-        "selectedId": "FW-030",
-        "hash": "0f4b6d1edd03bb6f8a7e1a5b246f82372a7551226b9e0887717f0b1bbe6f1751"
+        "selectedId": "FW-033",
+        "hash": "028ac0c16e10c683ad831cc2e5767d3da6d0bc881217d1c29834a22b5cc26e82"
       }
     },
     {
       "name": "low-density-scale",
       "expected": {
         "selectedId": "FW-011",
-        "hash": "c55b7bbea16657e4d6e37452808a91939b752b1f689b1f3ad0b79b94ed1daaf2"
+        "hash": "0c446f7ff105b9d95eaa61ed8c4be95a3ec72e71363da52c9180bd6bd0fc771e"
       }
     }
   ],

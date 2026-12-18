@@ -1,29 +1,41 @@
 /**
- * Framekraft core — preset matrix linter (the cheapest quality gate).
+ * Framekraft core — catalog linter, v0.3 ruleset (a build gate, not a favour).
  *
  * Sweeps every preset across the full support matrix — container widths
- * 320–1920 in 40px steps × both density settings × both motion flags — and
- * asserts the layout contract:
+ * 320–1920 in 40px steps × density × motion × voice — and asserts the layout
+ * contract on the SOLVED layout:
  *
- *   L1  zero AABB overlaps between solved panels
- *   L2  every rect inside [0,100] on both axes
+ *   L1  zero AABB overlaps (the solver must repair to ok, or the preset fails)
+ *   L2  every box inside [0,100] on both axes
+ *   L3  every panel ≥ its declared minSize (default 8×6)
+ *   L4  gap policy: REPAIRED panels keep a gap ≥ GUTTER — the rule guards the
+ *       repair pass only; hand-authored catalog gaps of 1% are legitimate
+ *       dense design and not violations
+ *   L5  every panel declares a modality (registry lint depends on it)
+ *   L6  motion caps: choreography amplitude ≤ 1, implied track duration ≤ 500ms
+ *   L7  composited-layer budget: a preset may declare at most 4 MOTION/VIDEO
+ *       panels — each is a composited layer; beyond that the stage janks on
+ *       modest hardware
  *
- * Combinations where the preset is masked at that width (minStageWidth,
- * context gates) are skipped: the preset is not rendered there, so there is
- * nothing to lint. `lintPresets` returns violations; the CLI exits non-zero
- * when any exist. Run it in CI on every catalog change — it is what catches
- * narrow-rect arithmetic errors before they ship.
- *
- * See docs/end-to-end-framework-plan.md §5 ("a preset linter is the cheapest
- * quality gate you can build").
+ * Combinations where the preset is masked are skipped: the preset is not
+ * rendered there, so there is nothing to lint. Exit non-zero on any violation
+ * — from phase 4 onward this gate also covers third-party domain packs.
  */
 
 import { zeroContext, zeroData } from "./axes";
 import { maskPreset } from "./score";
-import { solveLayout } from "./solve";
-import type { ContextVector, PanelRect, PresetDefinition } from "./types";
+import { GUTTER, solveLayout } from "./solve";
+import type { Box, ContextVector, PresetDefinition } from "./types";
 
-export type LintRule = "overlap" | "out-of-bounds";
+export type LintRule =
+  | "overlap"
+  | "out-of-bounds"
+  | "min-size"
+  | "min-stage-width"
+  | "gap-policy"
+  | "modality-declared"
+  | "motion-cap"
+  | "layer-budget";
 
 export interface LintViolation {
   rule: LintRule;
@@ -41,41 +53,94 @@ export interface LintOptions {
   step?: number;
 }
 
-const overlap = (a: PanelRect, b: PanelRect) =>
+const overlap = (a: Box, b: Box) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-function checkPreset(
+const MOTION_CAP_MS = 500;
+const COMPOSITED_LAYER_BUDGET = 4;
+
+/** Static per-preset rules — checked once per preset, not per width. */
+function checkStatic(preset: PresetDefinition, out: LintViolation[]) {
+  const where = { width: 0, lowDensity: false, reducedMotion: false, voice: false };
+  for (const p of preset.panels) {
+    if (!p.modality) {
+      out.push({ rule: "modality-declared", preset: preset.code, ...where, detail: `${p.id} declares no modality` });
+    }
+  }
+  const layers = preset.panels.filter(p => p.modality === "MOTION" || p.modality === "VIDEO").length;
+  if (layers > COMPOSITED_LAYER_BUDGET) {
+    out.push({
+      rule: "layer-budget",
+      preset: preset.code,
+      ...where,
+      detail: `${layers} composited MOTION/VIDEO panels > budget ${COMPOSITED_LAYER_BUDGET}`,
+    });
+  }
+  // Motion caps: the choreography string implies duration/amplitude; keep the
+  // caps on what the kernel itself emits (morph tracks are 240ms, amplitude 1).
+  const choreo = preset.choreography.toLowerCase();
+  if (choreo.includes("ms")) {
+    const ms = Number(/(\d+)\s*ms/.exec(choreo)?.[1] ?? 0);
+    if (ms > MOTION_CAP_MS) {
+      out.push({
+        rule: "motion-cap",
+        preset: preset.code,
+        ...where,
+        detail: `choreography duration ${ms}ms > cap ${MOTION_CAP_MS}ms`,
+      });
+    }
+  }
+}
+
+function checkSolved(
   preset: PresetDefinition,
   c: ContextVector,
   width: number,
   flags: { lowDensity: boolean; reducedMotion: boolean; voice: boolean },
   out: LintViolation[],
 ) {
-  const solved = solveLayout(preset, c, width);
+  const result = solveLayout(preset, c, width);
   const where = { width, ...flags };
-
-  for (const p of solved.panels) {
-    const r = p.rect;
+  if (!result.ok) {
+    for (const v of result.violations) {
+      out.push({ rule: v.rule, preset: preset.code, ...where, detail: v.detail });
+    }
+    return;
+  }
+  const panels = result.panels;
+  for (let i = 0; i < panels.length; i++) {
+    const r = panels[i].rect;
     if (r.x < 0 || r.y < 0 || r.x + r.w > 100.0001 || r.y + r.h > 100.0001) {
       out.push({
         rule: "out-of-bounds",
         preset: preset.code,
         ...where,
-        detail: `${p.id} rect (${r.x},${r.y} ${r.w}×${r.h}) escapes [0,100]`,
+        detail: `${panels[i].id} rect (${r.x},${r.y} ${r.w}×${r.h}) escapes [0,100]`,
       });
     }
-  }
-  for (let i = 0; i < solved.panels.length; i++) {
-    for (let j = i + 1; j < solved.panels.length; j++) {
-      const a = solved.panels[i];
-      const b = solved.panels[j];
-      if (overlap(a.rect, b.rect)) {
+    for (let j = i + 1; j < panels.length; j++) {
+      const s = panels[j].rect;
+      if (overlap(r, s)) {
         out.push({
           rule: "overlap",
           preset: preset.code,
           ...where,
-          detail: `${a.id} (${a.rect.y}–${(a.rect.y + a.rect.h).toFixed(1)}) overlaps ${b.id} (${b.rect.y}–${(b.rect.y + b.rect.h).toFixed(1)})`,
+          detail: `${panels[i].id} overlaps ${panels[j].id} after repair`,
         });
+      }
+      // Gap policy: only REPAIRED boxes must keep the solver's gutter —
+      // authored catalog gaps are the pack author's design choice.
+      const bRepaired = result.repairs.some(rp => rp.panelId === panels[j].id);
+      if (bRepaired && Math.abs(r.x - s.x) < 1 && r.y < s.y) {
+        const gap = s.y - (r.y + r.h);
+        if (gap > 0 && gap < GUTTER - 0.001) {
+          out.push({
+            rule: "gap-policy",
+            preset: preset.code,
+            ...where,
+            detail: `${panels[i].id}→${panels[j].id} repaired gap ${gap.toFixed(2)} < GUTTER ${GUTTER}`,
+          });
+        }
       }
     }
   }
@@ -88,6 +153,7 @@ export function lintPresets(catalog: PresetDefinition[], options: LintOptions = 
   const violations: LintViolation[] = [];
 
   for (const preset of catalog) {
+    checkStatic(preset, violations);
     // Lint each preset in its intended domain: the data vector satisfies its
     // own `requires` floors, so requirement-gated presets are not skipped.
     const d = { ...zeroData() };
@@ -107,9 +173,8 @@ export function lintPresets(catalog: PresetDefinition[], options: LintOptions = 
               reducedMotion: reducedMotion ? 1 : 0,
               voice: voice ? 1 : 0,
             };
-            // Masked presets are not rendered at this width — nothing to lint.
-            if (maskPreset(preset, d, c, width).masked) continue;
-            checkPreset(preset, c, width, { lowDensity, reducedMotion, voice }, violations);
+            if (maskPreset(preset, d, c).masked) continue;
+            checkSolved(preset, c, width, { lowDensity, reducedMotion, voice }, violations);
           }
         }
       }

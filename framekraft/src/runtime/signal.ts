@@ -162,6 +162,17 @@ function scheduleEffect(e: EffectImpl) {
 
 let flushing = false;
 
+function drainEffects() {
+  while (pendingEffects.size) {
+    const wave = [...pendingEffects];
+    pendingEffects.clear();
+    for (const e of wave) {
+      if (e.owner.disposed) continue;
+      executeEffect(e);
+    }
+  }
+}
+
 function flushEffects() {
   if (flushing) return;
   flushing = true;
@@ -169,14 +180,7 @@ function flushEffects() {
   // re-enters subscriber code (the kernel-reentrancy rule).
   queueMicrotask(() => {
     try {
-      while (pendingEffects.size) {
-        const wave = [...pendingEffects];
-        pendingEffects.clear();
-        for (const e of wave) {
-          if (e.owner.disposed) continue;
-          executeEffect(e);
-        }
-      }
+      drainEffects();
     } finally {
       flushing = false;
     }
@@ -242,32 +246,14 @@ export function createMemo<T>(fn: () => T): SignalReader<T> {
   return () => readSignal(impl);
 }
 
-// ---------------------------------------------------------------- legacy API
+// ---------------------------------------------------------------- flushSync
 
 /**
- * Backwards-compatible getter/setter signal with explicit subscribe() —
- * the shape StageDefinition code and the reference console already use.
- * New code should prefer createSignal/createEffect.
+ * Drain the effect queue synchronously. The prerenderer and tests need a
+ * deterministic flush (no microtask wait); user-land code should let the
+ * scheduler run — a signal write never synchronously re-enters subscribers.
+ * Any microtask flush scheduled earlier simply finds the queue empty.
  */
-export interface Signal<T> {
-  (): T;
-  set(value: T | ((prev: T) => T)): void;
-  subscribe(fn: (value: T) => void): () => void;
-}
-
-export function signal<T>(initial: T): Signal<T> {
-  const impl: SignalImpl<T> = { value: initial, subscribers: new Set() };
-  const read = (() => readSignal(impl)) as Signal<T>;
-  read.set = (next: T | ((prev: T) => T)) => void writeSignal(impl, next);
-  read.subscribe = (fn: (value: T) => void) => {
-    const sub: Subscriber = { run: () => fn(impl.value) };
-    impl.subscribers.add(sub);
-    return () => impl.subscribers.delete(sub);
-  };
-  return read;
-}
-
-export function effect(run: () => void): () => void {
-  const handle = createEffect(run);
-  return () => handle.dispose();
+export function flushSync(): void {
+  drainEffects();
 }

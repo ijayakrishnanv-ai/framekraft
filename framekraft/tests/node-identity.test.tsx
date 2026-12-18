@@ -106,7 +106,10 @@ describe("panel DOM node identity", () => {
       await settle();
     }
     expect(stage.__debug.panelNode("side-rail")).toBe(before);
-  });
+    // 1,000 decisions is a deliberately heavy test: it is the one that would
+    // catch a per-run DOM rebuild. Budget for a slow CI runner rather than
+    // trimming the iteration count, which is the whole point of the assertion.
+  }, 60_000);
 
   it("input focus, value and caret survive intent changes", async () => {
     const rail = stage.__debug.panelNode("side-rail")!;

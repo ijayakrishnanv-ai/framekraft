@@ -26,6 +26,7 @@ import { BUILTIN_PRESETS, DEFAULT_PALETTE } from "../core/catalog";
 import { builtinPropRegistry } from "../registry/builtin";
 import type { PropDecl, PropRegistry } from "../registry/prop";
 import { resolveRenderer } from "../registry/resolve";
+import type { DataSource } from "../data/source";
 import { defaultDirectorInput, runDirector } from "../core/director";
 import { projectGeometry, sealEnvelope, verifyEnvelope } from "../core/envelope";
 import type { Envelope } from "../core/types";
@@ -60,6 +61,10 @@ export interface StageDefinition {
   initial: { intent: IntentVector; topology: DataVector; context: ContextVector };
   chips: { label: string; intent: Partial<IntentVector>; context?: Partial<ContextVector> }[];
   data: Record<string, unknown>;
+  /** Optional data engine. When present, records arrive asynchronously. */
+  source?: DataSource;
+  /** Let the source's topology drive the decision (default true). */
+  deriveTopology: boolean;
   renderers: Partial<Record<PanelKind | (string & {}), PanelRenderer>>;
   /** The prop registry this stage renders through. */
   registry: PropRegistry;
@@ -77,6 +82,10 @@ export interface DefineStageOptions {
   };
   chips?: StageDefinition["chips"];
   data?: Record<string, unknown>;
+  /** Optional data engine — records resolve at mount and on demand. */
+  source?: DataSource;
+  /** Let the source's derived topology drive the kernel (default true). */
+  deriveTopology?: boolean;
   /** Stage-local renderers. Optional: the prop registry supplies the built-ins. */
   renderers?: StageDefinition["renderers"];
   /** Extra prop declarations, merged over the built-ins. */
@@ -97,6 +106,8 @@ export function defineStage(options: DefineStageOptions): StageDefinition {
     },
     chips: options.chips ?? [],
     data: options.data ?? {},
+    source: options.source,
+    deriveTopology: options.deriveTopology ?? true,
     renderers: options.renderers ?? {},
     registry: buildRegistry(options.props),
     palette: { ...DEFAULT_PALETTE, ...options.palette },
@@ -138,8 +149,11 @@ interface FramekraftGlobal {
 }
 
 /** What identifies a panel's content: same key ⇒ same render, skip the write. */
-function contentKeyOf(panel: LayoutPanel): string {
-  return `${panel.id}|${panel.kind}|${panel.contentKey}`;
+function contentKeyOf(panel: LayoutPanel, dataRevision: number): string {
+  // The revision is what lets a data source update content without breaking
+  // the "mount once" contract: same panel, same contentKey, new records ⇒ one
+  // re-render, not a re-render on every kernel run.
+  return `${panel.id}|${panel.kind}|${panel.contentKey}|${dataRevision}`;
 }
 
 export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandle {
@@ -163,6 +177,11 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     mount.appendChild(root);
   }
   applyPalette(root, def.palette);
+
+  // Records are mutable: a data source replaces them and bumps the revision,
+  // which changes each panel's content identity exactly once per update.
+  let dataRef: Record<string, unknown> = { ...def.data };
+  let dataRevision = 0;
 
   const [u, setU] = createSignal<IntentVector>({ ...def.initial.intent });
   const [d, setD] = createSignal<DataVector>({ ...def.initial.topology });
@@ -225,13 +244,13 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       body.className = "fw-panel-body";
       node.appendChild(body);
     }
-    const key = contentKeyOf(panel);
+    const key = contentKeyOf(panel, dataRevision);
     const state = contentState.get(panel.id);
     if (state && state.key === key) return; // content identity unchanged — hands off
 
     const renderer = resolveRenderer(def, panel.kind);
     const vchild: VChild = renderer
-      ? renderer({ panel, content: def.data[panel.contentKey], palette: def.palette, stage: handle })
+      ? renderer({ panel, content: dataRef[panel.contentKey], palette: def.palette, stage: handle })
       : { type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] };
 
     if (state) {
@@ -348,6 +367,7 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       },
     },
     destroy() {
+      disposed = true;
       disposeStage?.();
       disposeStage = null;
       root.remove();
@@ -392,10 +412,10 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
         body.className = "fw-panel-body";
         node.appendChild(body);
       }
-      const key = contentKeyOf(panel);
+      const key = contentKeyOf(panel, dataRevision);
       const renderer = resolveRenderer(def, panel.kind);
       const vchild: VChild = renderer
-        ? renderer({ panel, content: def.data[panel.contentKey], palette: def.palette, stage: handle })
+        ? renderer({ panel, content: dataRef[panel.contentKey], palette: def.palette, stage: handle })
         : { type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] };
       // hydrate(mount, node) expects mount to BE the node the vnode renders
       // (same contract as the unit test: firstElementChild ↔ vnode). The
@@ -425,6 +445,26 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     handle.rerun();
   }
   publishDebug(null);
+
+  // 1b) Data engine: resolve the source, then let its topology drive the next
+  // decision. This is the one place a decision depends on data — and it stays
+  // deterministic because the resolved vectors are what get sealed.
+  let disposed = false;
+  if (def.source) {
+    void def.source
+      .resolve({ intent: u(), context: c() })
+      .then(result => {
+        if (disposed) return;
+        dataRef = result.records;
+        dataRevision += 1;
+        if (def.deriveTopology) setD(result.topology);
+        else handle.rerun();
+      })
+      .catch(err => {
+        if (disposed) return;
+        console.error(`[framekraft] data source "${def.source?.id}" failed:`, err);
+      });
+  }
 
   // 2) Recompute on vector changes; all reactive scope under one stage root.
   let scheduled = false;

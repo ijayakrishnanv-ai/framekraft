@@ -12,7 +12,7 @@
  * prerender can import it directly.
  */
 
-import { defineStage, INTENT_CHIPS, mountStage } from "framekraft";
+import { defineStage, INTENT_CHIPS, mountStage, staticSource } from "framekraft";
 import { CONTENT } from "../components/content";
 
 const stage = defineStage({
@@ -23,7 +23,9 @@ const stage = defineStage({
     context: {},
   },
   chips: INTENT_CHIPS.map(c => ({ label: c.label, intent: c.intent, context: c.context })),
-  data: CONTENT,
+  // The data engine: records resolve through a source, and the topology the
+  // kernel scores is DERIVED from their shape rather than hand-typed.
+  source: staticSource(CONTENT, { id: "meridian-demo" }),
 });
 
 export default stage;

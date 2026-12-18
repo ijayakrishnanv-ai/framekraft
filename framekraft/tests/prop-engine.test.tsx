@@ -97,7 +97,7 @@ describe("prop engine", () => {
     expect(panel!.textContent).toContain("No renderer");
   });
 
-  it("prefers the registry implementation over the stage renderers map", () => {
+  it("lets the stage's own renderer override the registry default", () => {
     stage = mountStage(host, defineStage({
       name: "precedence",
       catalog: CATALOG,
@@ -107,9 +107,10 @@ describe("prop engine", () => {
       props: [GAUGE],
     }));
     flushSync();
+    // Specificity: the application's explicit renderer wins over the default.
     const gauge = document.querySelector('[data-fw-panel="gauge-panel"]');
-    expect(gauge?.textContent).toContain("gauge:1");
-    expect(gauge?.textContent).not.toContain("from map");
+    expect(gauge?.textContent).toContain("from map");
+    expect(gauge?.textContent).not.toContain("gauge:1");
   });
 
   it("still renders a kind that only the stage's map knows (back-compat)", () => {

@@ -38,6 +38,8 @@ import * as esbuild from "esbuild";
 import { sealEnvelope } from "../core/envelope";
 import { sha256Hex } from "../core/sha256";
 import { defaultDirectorInput, runDirector } from "../index";
+import { PROP_CSS } from "../registry/props.css";
+import { resolveRenderer } from "../registry/resolve";
 import { escapeHtml, escapeScript, renderToString } from "../runtime/vdom";
 import type { Envelope, LayoutPanel } from "../core/types";
 import type { StageDefinition, StageHandle } from "../runtime/stage";
@@ -63,6 +65,7 @@ html,body{margin:0;padding:0}
 .fw-chip:focus-visible{outline:2px solid var(--fw-accent);outline-offset:2px}
 @keyframes fw-in{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){.fw-panel,.fw-enter{transition:none;animation:none}}
+${PROP_CSS}
 `;
 
 const PALETTE_VARS: [string, keyof StageDefinition["palette"]][] = [
@@ -99,7 +102,7 @@ function renderPanelMarkup(
   panel: LayoutPanel,
   def: StageDefinition,
 ): { html: string; contentHash: string } {
-  const renderer = def.renderers[panel.kind] ?? def.renderers["__fallback"];
+  const renderer = resolveRenderer(def, panel.kind);
   const vchild = renderer
     ? renderer({ panel, content: def.data[panel.contentKey], palette: def.palette, stage: prerenderHandle(def) })
     : { type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] };
@@ -224,7 +227,7 @@ export async function buildApp(appDir: string, config?: FkConfig, force?: string
     });
     const mod = (await import(pathToFileURL(tmp).href)) as { default?: StageDefinition };
     const def = mod.default;
-    if (!def || !def.initial || !def.renderers) {
+    if (!def || !def.initial) {
       throw new Error(`${stageRel} must default-export a StageDefinition from defineStage()`);
     }
 

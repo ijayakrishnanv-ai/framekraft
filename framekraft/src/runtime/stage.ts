@@ -25,6 +25,7 @@ import { zeroContext, zeroData, zeroIntent } from "../core/axes";
 import { BUILTIN_PRESETS, DEFAULT_PALETTE } from "../core/catalog";
 import { builtinPropRegistry } from "../registry/builtin";
 import type { PropDecl, PropRegistry } from "../registry/prop";
+import { resolveRenderer } from "../registry/resolve";
 import { defaultDirectorInput, runDirector } from "../core/director";
 import { projectGeometry, sealEnvelope, verifyEnvelope } from "../core/envelope";
 import type { Envelope } from "../core/types";
@@ -76,7 +77,8 @@ export interface DefineStageOptions {
   };
   chips?: StageDefinition["chips"];
   data?: Record<string, unknown>;
-  renderers: StageDefinition["renderers"];
+  /** Stage-local renderers. Optional: the prop registry supplies the built-ins. */
+  renderers?: StageDefinition["renderers"];
   /** Extra prop declarations, merged over the built-ins. */
   props?: PropDecl[];
   palette?: Partial<PaletteDefinition>;
@@ -95,7 +97,7 @@ export function defineStage(options: DefineStageOptions): StageDefinition {
     },
     chips: options.chips ?? [],
     data: options.data ?? {},
-    renderers: options.renderers,
+    renderers: options.renderers ?? {},
     registry: buildRegistry(options.props),
     palette: { ...DEFAULT_PALETTE, ...options.palette },
     temperature: options.temperature ?? 0.5,
@@ -107,37 +109,6 @@ function buildRegistry(extra?: PropDecl[]): PropRegistry {
   const registry = builtinPropRegistry();
   for (const decl of extra ?? []) registry.register(decl);
   return registry;
-}
-
-/**
- * Resolve the renderer for a panel kind. The registry is consulted FIRST, so a
- * declared prop shapes what renders instead of only what lints. Resolution
- * order:
- *   1. the registry's own implementation for this kind
- *   2. the stage's renderers map (back-compat; where example renderers live)
- *   3. the declared fallback chain, cycle-safe
- *   4. the stage's "__fallback"
- */
-function resolveRenderer(
-  def: StageDefinition,
-  kind: string,
-): PanelRenderer | undefined {
-  const own = def.registry.get(kind);
-  if (own?.render) return own.render;
-  const direct = def.renderers[kind];
-  if (direct) return direct;
-
-  const seen = new Set<string>([kind]);
-  let next = own?.fallback;
-  while (next && !seen.has(next)) {
-    seen.add(next);
-    const decl = def.registry.get(next);
-    if (decl?.render) return decl.render;
-    const fallbackRenderer = def.renderers[next];
-    if (fallbackRenderer) return fallbackRenderer;
-    next = decl?.fallback;
-  }
-  return def.renderers["__fallback"];
 }
 
 export interface StageDebug {

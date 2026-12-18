@@ -14,7 +14,6 @@
 
 import { defineStage, INTENT_CHIPS, mountStage } from "framekraft";
 import { CONTENT } from "../components/content";
-import { renderers } from "../components/panels";
 
 const stage = defineStage({
   name: "console",
@@ -25,7 +24,6 @@ const stage = defineStage({
   },
   chips: INTENT_CHIPS.map(c => ({ label: c.label, intent: c.intent, context: c.context })),
   data: CONTENT,
-  renderers,
 });
 
 export default stage;

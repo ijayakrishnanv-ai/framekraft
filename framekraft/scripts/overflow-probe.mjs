@@ -80,9 +80,31 @@ const port = server.address().port;
 const browser = await puppeteer.launch({ executablePath, args: ["--no-sandbox", "--disable-gpu"] });
 const page = await browser.newPage();
 
+// Console findings: the runtime reports hydration mismatches and layout
+// divergence here. They are the same class of bug as clipping — the DOM not
+// honouring the decision — so they get the same ratchet.
+const consoleFindings = [];
+// Layout divergence is reported, not gated: the measurement races layout
+// settlement (fonts, reflow), so it flaps between runs. A flaky gate teaches
+// people to re-run until green, which is worse than no gate. Hydration
+// mismatches are deterministic and are gated.
+const advisory = [];
+let currentViewport = "";
+page.on("console", m => {
+  const text = m.text();
+  if (!text.includes("[framekraft]")) return;
+  const stable = text.replace(/\d+/g, "N").slice(0, 120);
+  if (text.includes("layout divergence")) advisory.push(`${currentViewport}:${stable}`);
+  else consoleFindings.push(`${currentViewport}:${stable}`);
+});
+page.on("pageerror", e => {
+  consoleFindings.push(`${currentViewport}:pageerror:${String(e.message).slice(0, 120)}`);
+});
+
 const found = [];
 for (const route of routes) {
   for (const vp of VIEWPORTS) {
+    currentViewport = `${route}@${vp.w}x${vp.h}`;
     await page.setViewport({ width: vp.w, height: vp.h, deviceScaleFactor: 1 });
     await page.goto(`http://localhost:${port}/${route}/`, { waitUntil: "networkidle0" });
     await new Promise(r => setTimeout(r, 700));
@@ -106,18 +128,23 @@ server.close();
 
 const baseline = existsSync(baselinePath)
   ? JSON.parse(await readFile(baselinePath, "utf8"))
-  : { known: [] };
+  : { known: [], knownConsole: [] };
 const known = new Set(baseline.known);
+const knownConsole = new Set(baseline.knownConsole ?? []);
 const current = found.map(f => f.key);
 const fresh = current.filter(k => !known.has(k));
 const fixed = [...known].filter(k => !current.includes(k));
+const freshConsole = [...new Set(consoleFindings)].filter(k => !knownConsole.has(k));
 
 console.log(`[probe] ${routes.length} routes × ${VIEWPORTS.length} viewports — ${current.length} clipped panel(s)`);
 for (const f of found) console.log(`  clip ${f.key} (y+${f.dy}px, x+${f.dx}px)`);
 if (fixed.length) console.log(`[probe] ${fixed.length} baseline entr(ies) no longer clip — regenerate with --update to ratchet down`);
 
 if (update) {
-  await writeFile(baselinePath, JSON.stringify({ known: current.sort() }, null, 2) + "\n");
+  await writeFile(baselinePath, JSON.stringify({
+    known: current.sort(),
+    knownConsole: [...new Set(consoleFindings)].sort(),
+  }, null, 2) + "\n");
   console.log(`[probe] baseline written: ${baselinePath}`);
   process.exit(0);
 }
@@ -125,6 +152,16 @@ if (update) {
 if (fresh.length) {
   console.error(`[probe] FAIL — ${fresh.length} NEW clip(s) not in the baseline:`);
   for (const f of fresh) console.error(`  ${f}`);
-  process.exit(1);
+  process.exitCode = 1;
 }
-console.log("[probe] no new clips");
+if (freshConsole.length) {
+  console.error(`[probe] FAIL — ${freshConsole.length} NEW console finding(s):`);
+  for (const f of freshConsole) console.error(`  ${f}`);
+  process.exitCode = 1;
+}
+if (advisory.length) {
+  console.log(`[probe] ${new Set(advisory).size} advisory divergence report(s) — not gated (see claims.md)`);
+}
+if (!fresh.length && !freshConsole.length) {
+  console.log(`[probe] no new clips; ${new Set(consoleFindings).size} known console finding(s)`);
+}

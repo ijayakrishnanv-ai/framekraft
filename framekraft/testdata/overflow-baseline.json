@@ -1,5 +1,10 @@
 {
   "known": [
     "console@390x844:action-card"
+  ],
+  "knownConsole": [
+    "console@1440x900:[framekraft] hydration replaced N node(s) — prerender/client template mismatch",
+    "console@390x844:[framekraft] hydration replaced N node(s) — prerender/client template mismatch",
+    "console@768x1024:[framekraft] hydration replaced N node(s) — prerender/client template mismatch"
   ]
 }

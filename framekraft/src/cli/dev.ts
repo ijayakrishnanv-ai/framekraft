@@ -14,6 +14,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { buildApp } from "./build";
 import { loadConfig } from "./config";
+import { classifyChange, injectHmr, sseFrame } from "./hmr";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -44,6 +45,11 @@ export async function devApp(appDir: string, portArg?: number) {
         console.log(`  ${s.name}: ${s.panels} panels, envelope ${s.envelopeHash.slice(0, 16)}…  (${Date.now() - t0}ms)`);
       }
       if (reason) console.log(`[framekraft] rebuilt — ${reason}`);
+      if (reason) {
+        const kind = classifyChange(reason);
+        if (kind === "css") broadcast("css", reason);
+        else if (kind === "reload") broadcast("reload", reason);
+      }
     } catch (err) {
       console.error("[framekraft] build failed:", err instanceof Error ? err.message : err);
     } finally {
@@ -55,17 +61,48 @@ export async function devApp(appDir: string, portArg?: number) {
     }
   }
 
+  /** Open SSE streams — one per connected page. */
+  const clients = new Set<ServerResponse>();
+
+  const broadcast = (kind: "css" | "reload", detail: string) => {
+    const frame = sseFrame(kind, detail);
+    for (const client of [...clients]) {
+      try {
+        client.write(frame);
+      } catch {
+        clients.delete(client);
+      }
+    }
+  };
+
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const urlPath = decodeURIComponent((req.url ?? "/").split("?")[0]);
-    let filePath = normalize(join(cfg.outDir, urlPath === "/" ? "index.html" : urlPath));
+
+    if (urlPath === "/__fk/events") {
+      res.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+      });
+      res.write(": connected\n\n");
+      clients.add(res);
+      req.on("close", () => clients.delete(res));
+      return;
+    }
+    // Directory routes serve their index.html — without this every route other
+    // than "/" 404s, because the path names a directory and readFile needs a file.
+    const isDirectoryRoute = urlPath === "/" || urlPath.endsWith("/") || !extname(urlPath);
+    const relative = urlPath === "/" ? "index.html" : urlPath;
+    let filePath = normalize(join(cfg.outDir, isDirectoryRoute ? `${relative.replace(/\/$/, "")}/index.html` : relative));
     if (!filePath.startsWith(normalize(cfg.outDir))) {
       res.writeHead(403).end("forbidden");
       return;
     }
     readFile(filePath)
       .then(data => {
-        res.writeHead(200, { "content-type": MIME[extname(filePath)] ?? "application/octet-stream" });
-        res.end(data);
+        const type = MIME[extname(filePath)] ?? "application/octet-stream";
+        res.writeHead(200, { "content-type": type, "cache-control": "no-store" });
+        res.end(extname(filePath) === ".html" ? injectHmr(data.toString("utf8")) : data);
       })
       .catch(() => {
         res.writeHead(404).end("not found");

@@ -35,6 +35,12 @@ export interface PropRenderCtx {
   panel: LayoutPanel;
   content: unknown;
   palette: PaletteDefinition;
+  /**
+   * Re-render this panel's content, and nothing else. For props that own
+   * mutable state — a form, a sortable table — so a keystroke never re-runs
+   * the decision. Absent during prerender, where there is nothing to re-render.
+   */
+  refresh?: () => void;
 }
 
 export type PropRenderer = (ctx: PropRenderCtx) => VChild;

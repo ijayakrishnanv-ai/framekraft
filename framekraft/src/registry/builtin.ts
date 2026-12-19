@@ -152,6 +152,19 @@ export const BUILTIN_PROPS: PropDecl[] = [
     fallback: "readout",
     version: "1.0.0",
   },
+  {
+    kind: "form",
+    render: BUILTIN_RENDERERS["form"],
+    accepts: {
+      dataAxes: [],
+      record: "{ form, fields: [{ name, label, type?, placeholder? }], submitLabel? }",
+    },
+    minSize: { w: 280, h: 220 },
+    modality: ["TEXT"],
+    textAlternative: data => `Form: ${String((data as { title?: string } | undefined)?.title ?? "form")}`,
+    fallback: "readout",
+    version: "1.0.0",
+  },
 ];
 
 export function builtinPropRegistry(): PropRegistry {

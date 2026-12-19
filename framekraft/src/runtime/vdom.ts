@@ -112,6 +112,10 @@ export function renderToString(child: VChild): string {
 
 // ---------------------------------------------------------------- DOM render
 
+function isValueElement(el: HTMLElement): el is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+}
+
 function applyProps(el: HTMLElement, props: Record<string, unknown>) {
   for (const [key, raw] of Object.entries(props)) {
     if (raw === undefined || raw === null || raw === false) continue;
@@ -124,6 +128,14 @@ function applyProps(el: HTMLElement, props: Record<string, unknown>) {
           (el.style as unknown as Record<string, string>)[prop] = String(val);
         }
       }
+    } else if (key === "value" && isValueElement(el)) {
+      // A controlled input must write the PROPERTY, and must never write when
+      // the value already matches — that write is what moves the caret to the
+      // end on every keystroke.
+      const next = String(raw);
+      if (el.value !== next) el.value = next;
+    } else if (key === "checked" && el instanceof HTMLInputElement) {
+      if (el.checked !== Boolean(raw)) el.checked = Boolean(raw);
     } else if (key.startsWith("on") && typeof raw === "function") {
       el.addEventListener(key.slice(2).toLowerCase(), raw as EventListener);
     } else if (raw === true) {

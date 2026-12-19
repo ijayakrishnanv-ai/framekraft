@@ -211,3 +211,27 @@ first.
 
 An error boundary that silently swallowed would be worse than one that crashed:
 the failure list is the point.
+
+## Forms
+
+A form is state a prop owns. Typing must not re-run the decision — the panel is
+already placed, and a keystroke is not a layout fact.
+
+```ts
+const intake = createForm({
+  initial: { email: "", seats: "1" },
+  validate: v => ({ email: v.email.includes("@") ? undefined : "Enter an email" }),
+  onSubmit: async v => api.invite(v),
+});
+// put the handle in the panel's content
+data["intake-form"] = { form: intake, fields: [{ name: "email", label: "Email" }] };
+```
+
+- The `form` prop subscribes to the handle and calls **`ctx.refresh()`**, which
+  re-renders that panel and nothing else. `ctx.refresh()` exists precisely so a
+  prop can own state without touching the stage.
+- **The caret rule**: a controlled input writes the DOM `value` *property*, and
+  only when it differs. Writing on echo is what throws the cursor to the end on
+  every keystroke, and it is tested.
+- `submit()` touches every field first, so a user who pressed the button sees
+  every problem at once; it resolves `false` when validation blocks it.

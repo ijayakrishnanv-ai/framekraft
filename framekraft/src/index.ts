@@ -26,6 +26,8 @@ export { INTENT_CHIPS, clamp01, routeIntentText } from "./core/intent";
 export { planMorph } from "./core/morph";
 export { collapseTracks, entryTracks, sampleTrack, trackDone } from "./core/motion";
 export type { MotionState } from "./core/motion";
+export { createForm, isFormHandle } from "./runtime/form";
+export type { FormHandle, FormOptions, FieldErrors } from "./runtime/form";
 export { createRouter, matchRoute, normalize } from "./runtime/router";
 export type { Route, RouterHandle, RouterOptions } from "./runtime/router";
 export { playTracks } from "./runtime/motion";

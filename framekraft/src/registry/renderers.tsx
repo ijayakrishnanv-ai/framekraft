@@ -194,6 +194,100 @@ const waveform: PropRenderer = ({ panel, content }) => {
   );
 };
 
+
+/**
+ * Form — the first prop with state of its own.
+ *
+ * The form is not kernel state: a keystroke is not a layout fact, so it must
+ * not re-run the decision. The prop subscribes to the handle and calls
+ * `ctx.refresh()`, which re-renders THIS panel and nothing else.
+ *
+ * The value write is guarded in the vdom (never on echo), which is what keeps
+ * the caret where the user put it.
+ */
+const wired = new WeakSet<object>();
+
+const form: PropRenderer = ({ panel, content, refresh }) => {
+  const data = (content ?? {}) as {
+    form?: unknown;
+    fields?: { name: string; label: string; type?: string; placeholder?: string }[];
+    submitLabel?: string;
+  };
+  const handle = data.form as
+    | {
+        values(): Record<string, unknown>;
+        errors(): Record<string, string | undefined>;
+        touched(): Record<string, boolean | undefined>;
+        set(name: string, value: unknown): void;
+        touch(name: string): void;
+        submit(): Promise<boolean>;
+      }
+    | undefined;
+  const fields = data.fields ?? [];
+
+  if (!handle) {
+    return (
+      <div className="fw-prop fw-form">
+        {title(panel.title)}
+        <p className="fw-form-empty">No form handle supplied.</p>
+      </div>
+    );
+  }
+
+  // Subscribe once per form, not once per render.
+  if (!wired.has(handle as object)) {
+    wired.add(handle as object);
+    handleSubscribe(handle, () => refresh?.());
+  }
+
+  const values = handle.values();
+  const errors = handle.errors();
+  const touched = handle.touched();
+
+  return (
+    <div className="fw-prop fw-form">
+      {title(panel.title)}
+      <form
+        className="fw-form-body"
+        onSubmit={(event: Event) => {
+          event.preventDefault();
+          void handle.submit();
+        }}
+      >
+        {fields.map(field => {
+          const error = touched[field.name] ? errors[field.name] : undefined;
+          return (
+            <label className="fw-field" key={field.name} data-fk-field={field.name}>
+              <span className="fw-field-label">{field.label}</span>
+              <input
+                className={error ? "fw-input fw-input-invalid" : "fw-input"}
+                type={field.type ?? "text"}
+                name={field.name}
+                placeholder={field.placeholder ?? ""}
+                value={String(values[field.name] ?? "")}
+                aria-invalid={error ? "true" : undefined}
+                onInput={(event: Event) => {
+                  const target = event.target as HTMLInputElement;
+                  handle.set(field.name, target.value);
+                }}
+                onBlur={() => handle.touch(field.name)}
+              />
+              {error ? <span className="fw-field-error">{error}</span> : null}
+            </label>
+          );
+        })}
+        <button className="fw-button" type="submit">{data.submitLabel ?? "Save"}</button>
+      </form>
+    </div>
+  );
+};
+
+/** Duck-typed so the renderer does not import the runtime's form module. */
+function handleSubscribe(handle: unknown, listener: () => void) {
+  const maybe = handle as { subscribe?: (fn: () => void) => void };
+  maybe.subscribe?.(listener);
+}
+
 const fallback: PropRenderer = ({ panel }) => (
   <div className="fw-prop fw-fallback">
     No renderer for kind <code>{panel.kind}</code>.
@@ -212,5 +306,6 @@ export const BUILTIN_RENDERERS: Record<string, PropRenderer> = {
   carousel,
   readout,
   waveform,
+  form,
   __fallback: fallback,
 };

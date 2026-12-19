@@ -23,6 +23,9 @@ reader.
 | Content is not re-rendered when its identity is unchanged | `tests/node-identity.test.tsx` |
 | The page is complete without JavaScript | `tests/hydration.test.tsx` |
 | Navigation swaps the stage and destroys the previous one | `tests/router.test.tsx` |
+| A keystroke updates form state without re-running the decision | `tests/form.test.tsx` (panel re-renders through `ctx.refresh()`, intent/topology untouched) |
+| A controlled input keeps its node and its caret across a re-render | `tests/form.test.tsx` (value written only when it differs) |
+| Validation blocks submit and touches every field so all errors show | `tests/form.test.tsx` |
 | An unknown path reaches the wildcard route, never a blank page | `tests/router.test.tsx` |
 | No content clips, and no NEW hydration mismatch | `scripts/overflow-probe.mjs` (ratchet over clips **and** deterministic console findings, `testdata/overflow-baseline.json`) |
 | Every prop declares modality, size and a text alternative | `lint-registry` |

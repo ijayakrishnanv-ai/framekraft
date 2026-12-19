@@ -115,4 +115,17 @@ export const PROP_CSS = `
   .fw-chart-labels span:nth-child(even) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .fw-prop * { transition: none !important; animation: none !important; } }
+
+/* ── form ──────────────────────────────────────────────────────────────── */
+.fw-form-body{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+.fw-field{display:flex;flex-direction:column;gap:4px}
+.fw-field-label{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--fw-muted,#5A6B7B)}
+.fw-input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:6px;border:1px solid var(--fw-line,#C9D3DC);background:var(--fw-surface,#fff);color:inherit;font:inherit;font-size:13px}
+.fw-input:focus-visible{outline:2px solid var(--fw-accent,#0E7490);outline-offset:1px}
+.fw-input-invalid{border-color:var(--fw-danger,#B42318)}
+.fw-field-error{font-size:11px;color:var(--fw-danger,#B42318)}
+.fw-form-empty{font-size:12px;color:var(--fw-muted,#5A6B7B);margin:0}
+.fw-button{align-self:flex-start;padding:8px 14px;border-radius:6px;border:1px solid transparent;background:var(--fw-accent,#0E7490);color:#fff;font:inherit;font-size:13px;cursor:pointer}
+.fw-button:hover{filter:brightness(1.06)}
+.fw-button:focus-visible{outline:2px solid var(--fw-accent,#0E7490);outline-offset:2px}
 `;

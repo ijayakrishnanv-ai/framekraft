@@ -53,6 +53,13 @@ export interface PanelCtx {
   content: unknown;
   palette: PaletteDefinition;
   stage: StageHandle;
+  /**
+   * Re-render THIS panel's content, and nothing else. A prop that owns mutable
+   * state — a form with validation errors, a table with a sort — uses this
+   * instead of touching the stage, which would re-run the kernel for a change
+   * the kernel does not care about.
+   */
+  refresh?: () => void;
 }
 
 export type PanelRenderer = (ctx: PanelCtx) => VChild;
@@ -164,11 +171,11 @@ interface FramekraftGlobal {
 }
 
 /** What identifies a panel's content: same key ⇒ same render, skip the write. */
-function contentKeyOf(panel: LayoutPanel, dataRevision: number): string {
+function contentKeyOf(panel: LayoutPanel, dataRevision: number, panelRevision = 0): string {
   // The revision is what lets a data source update content without breaking
   // the "mount once" contract: same panel, same contentKey, new records ⇒ one
   // re-render, not a re-render on every kernel run.
-  return `${panel.id}|${panel.kind}|${panel.contentKey}|${dataRevision}`;
+  return `${panel.id}|${panel.kind}|${panel.contentKey}|${dataRevision}|${panelRevision}`;
 }
 
 export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandle {
@@ -196,6 +203,8 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
   // Records are mutable: a data source replaces them and bumps the revision,
   // which changes each panel's content identity exactly once per update.
   const failures: PanelFailure[] = [];
+  /** Per-panel content revision — bumped by PanelCtx.refresh(). */
+  const panelRevisions = new Map<string, number>();
   let dataRef: Record<string, unknown> = { ...def.data };
   let dataRevision = 0;
 
@@ -234,7 +243,16 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     handle: StageHandle,
   ): { vchild: VChild; failure: PanelFailure | null } => {
     const renderer = resolveRenderer(def, panel.kind);
-    const ctx = { panel, content: dataRef[panel.contentKey], palette: def.palette, stage: handle };
+    const ctx = {
+      panel,
+      content: dataRef[panel.contentKey],
+      palette: def.palette,
+      stage: handle,
+      refresh: () => {
+        panelRevisions.set(panel.id, (panelRevisions.get(panel.id) ?? 0) + 1);
+        paintPanelContent(panel, handle);
+      },
+    };
     try {
       const vchild = renderer
         ? renderer(ctx)
@@ -332,7 +350,7 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       body.className = "fw-panel-body";
       node.appendChild(body);
     }
-    const key = contentKeyOf(panel, dataRevision);
+    const key = contentKeyOf(panel, dataRevision, panelRevisions.get(panel.id) ?? 0);
     const state = contentState.get(panel.id);
     if (state && state.key === key) return; // content identity unchanged — hands off
 
@@ -525,7 +543,7 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
         body.className = "fw-panel-body";
         node.appendChild(body);
       }
-      const key = contentKeyOf(panel, dataRevision);
+      const key = contentKeyOf(panel, dataRevision, panelRevisions.get(panel.id) ?? 0);
       const { vchild } = safeRender(panel, handle);
       // hydrate(mount, node) expects mount to BE the node the vnode renders
       // (same contract as the unit test: firstElementChild ↔ vnode). The

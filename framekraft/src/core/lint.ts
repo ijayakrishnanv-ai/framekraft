@@ -35,7 +35,8 @@ export type LintRule =
   | "gap-policy"
   | "modality-declared"
   | "motion-cap"
-  | "layer-budget";
+  | "layer-budget"
+  | "degraded";
 
 export interface LintViolation {
   rule: LintRule;
@@ -116,8 +117,18 @@ function checkSolved(
   propMins: Record<string, { w: number; h: number }>,
   stageHeight: number,
 ) {
-  const result = solveLayout(preset, c, width);
+  const result = solveLayout(preset, c, width, { propMins, stageHeight });
   const where = { width, ...flags };
+  if (result.ok && result.dropped.length) {
+    for (const drop of result.dropped) {
+      out.push({
+        rule: "degraded",
+        preset: preset.code,
+        ...where,
+        detail: `${drop.panelId} (${drop.kind}) dropped — ${drop.reason} (needed ${drop.requiredPx.w}×${drop.requiredPx.h}px, had ${drop.gotPx.w}×${drop.gotPx.h}px)`,
+      });
+    }
+  }
   if (result.ok) {
     // The rule the percentage floor could never enforce: is this panel
     // actually big enough, in pixels, for the prop that has to render in it?
@@ -187,7 +198,9 @@ export function lintPresets(catalog: PresetDefinition[], options: LintOptions = 
   const step = options.step ?? 40;
   const violations: LintViolation[] = [];
   const propMins = options.enforceMinSize ? options.propMins ?? {} : {};
-  const heightFor = options.heightFor ?? ((w: number) => Math.round(w * 0.625));
+  // Real devices, not a fixed aspect: a 390px phone is 844 tall, and
+  // assuming 16:10 made every phone layout look impossible.
+  const heightFor = options.heightFor ?? ((w: number) => (w < 640 ? 844 : w < 1024 ? 1024 : 900));
 
   for (const preset of catalog) {
     checkStatic(preset, violations);

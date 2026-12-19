@@ -259,7 +259,7 @@ export async function buildApp(appDir: string, config?: FkConfig, force?: string
       catalog: def.catalog,
       session: { blacklist: [], forcePresetId: force ?? null, canvasVersion: 1 },
     });
-    const output = runDirector(input, { stage: { width: 1280, height: 800 } });
+    const output = runDirector(input, { stage: { width: 1280, height: 800 }, propMins: prerenderDef.registry.minimums() });
     const boxes = new Map(output.geometry.boxes.map(b => [b.id, b.box]));
     const layout: LayoutPanel[] = output.decision.panels.map(spec => ({
       ...spec,

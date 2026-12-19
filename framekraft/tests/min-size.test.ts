@@ -18,12 +18,13 @@ describe("intrinsic minimum sizes", () => {
     expect(violations.filter(v => v.rule === "min-size")).toEqual([]);
   });
 
-  it("reports the debt when enforcement is on", () => {
+  it("degrades instead of leaving a panel below its minimum", () => {
     const violations = lintPresets(BUILTIN_PRESETS, { propMins, enforceMinSize: true, step: 320 });
-    const minSize = violations.filter(v => v.rule === "min-size");
-    expect(minSize.length).toBeGreaterThan(0);
-    // the message names the panel, the kind and both boxes
-    expect(minSize[0].detail).toMatch(/below the prop minimum \d+×\d+px/);
+    // No panel survives below its minimum: the solver grows it, or drops it.
+    expect(violations.filter(v => v.rule === "min-size")).toEqual([]);
+    const degraded = violations.filter(v => v.rule === "degraded");
+    expect(degraded.length).toBeGreaterThan(0);
+    expect(degraded[0].detail).toMatch(/dropped — .*needed \d+×\d+px/);
   });
 
   it("declares minimums in pixels, not percent of stage", () => {

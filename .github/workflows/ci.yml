@@ -52,6 +52,19 @@ jobs:
       - name: Audit replay
         run: node framekraft/dist/cli.mjs audit examples/basic/dist/console/envelope.json --replay
 
+      - name: Publish smoke test
+        # The one claim that had no gate: that the package works after
+        # `npm i`. Packs the tarball, installs it into an empty project and
+        # runs the CLI from the installed bin.
+        run: |
+          node framekraft/scripts/build-package.mjs
+          npm pack ./framekraft --pack-destination /tmp >/dev/null
+          mkdir -p /tmp/smoke && cd /tmp/smoke
+          npm init -y >/dev/null 2>&1
+          npm install /tmp/framekraft-0.3.0.tgz --no-audit --no-fund >/dev/null
+          ./node_modules/.bin/framekraft version
+          ./node_modules/.bin/framekraft lint-presets
+
       - name: Package build + bundle budget
         run: |
           node framekraft/scripts/build-package.mjs

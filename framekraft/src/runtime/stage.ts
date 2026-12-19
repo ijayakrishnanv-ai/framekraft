@@ -397,7 +397,11 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       // Choreography: the sealed plan, executed. Reduced motion collapses the
       // tracks to their end state instead of dropping the composition.
       playTracks(panelsEl, output.morph.tracks, { reducedMotion: prefersReducedMotion() });
-      checkLayout(nextLayout);
+      // Measure after the frame commits. Checking synchronously catches the
+      // layout mid-reflow and reports drift that is about to disappear — a
+      // flaky gate teaches people to re-run until it passes.
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => checkLayout(nextLayout));
+      else queueMicrotask(() => checkLayout(nextLayout));
       publishDebug(output);
       return output.envelopeHash;
     },

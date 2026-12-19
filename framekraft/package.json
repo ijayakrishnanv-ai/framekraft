@@ -1,6 +1,6 @@
 {
   "name": "framekraft",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Deterministic generative-UI frontend framework — Rust-contract kernel, fine-grained signals runtime, .tsx authoring, envelope-sealed SSR.",
   "license": "Apache-2.0",
   "type": "module",

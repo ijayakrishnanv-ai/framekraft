@@ -17,6 +17,8 @@ import { BUILTIN_PRESETS } from "../core/catalog";
 import { BUILTIN_PROPS } from "../registry/builtin";
 import { propMinimums } from "../registry/prop";
 import { auditEnvelope } from "./audit";
+import { auditPalette } from "../core/contrast";
+import { DEFAULT_PALETTE } from "../core/catalog";
 import { buildApp } from "./build";
 import { devApp } from "./dev";
 import { updateCorpus, verifyCorpus } from "./golden";
@@ -30,6 +32,7 @@ usage:
   framekraft dev <appDir> [port]                 dev server (rebuilds + prerenders)
   framekraft audit <envelope.json>               verify seal  [--replay] [--json] [--chain]
   framekraft lint-presets [--json]               catalog matrix sweep
+  framekraft lint-contrast                       palette contrast audit (WCAG 2.1)
   framekraft lint-registry [module.ts]           prop-contract gate (exit 1 on violations)
   framekraft verify                              golden-vector corpus check
   framekraft golden --update                     regenerate the corpus
@@ -59,6 +62,27 @@ async function main() {
       const flags = new Set(rest);
       if (!arg) throw new Error("usage: framekraft audit <envelope.json> [--replay] [--json] [--chain]");
       auditEnvelope(arg, flags.has("--replay"), flags.has("--json"), flags.has("--chain"));
+      break;
+    }
+    case "lint-contrast": {
+      const checks = auditPalette(DEFAULT_PALETTE);
+      const failed = checks.filter(c => !c.pass);
+      const flags = new Set([arg, ...rest].filter((f): f is string => Boolean(f)));
+      if (flags.has("--json")) {
+        console.log(JSON.stringify({ palette: DEFAULT_PALETTE.name, checks }, null, 2));
+      } else if (!failed.length) {
+        const tightest = [...checks].sort((a, b) => a.ratio / a.required - b.ratio / b.required)[0];
+        console.log(
+          `[framekraft] palette "${DEFAULT_PALETTE.name}" — ${checks.length} pairs, all pass ` +
+          `(tightest: ${tightest.label} ${tightest.ratio}:${tightest.required})`,
+        );
+      } else {
+        console.log(`[framekraft] palette "${DEFAULT_PALETTE.name}" — ${failed.length} contrast failure(s):`);
+        for (const f of failed) {
+          console.log(`  ${f.label}: ${f.ratio} (needs ${f.required}) — ${f.fg} on ${f.bg}`);
+        }
+      }
+      if (failed.length) process.exitCode = 1;
       break;
     }
     case "lint-registry": {

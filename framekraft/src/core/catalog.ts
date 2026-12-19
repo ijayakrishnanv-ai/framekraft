@@ -28,7 +28,7 @@ export const DEFAULT_PALETTE: PaletteDefinition = {
   background: "#050810",
   surface: "#0c1220",
   surfaceRaised: "#111a2b",
-  border: "#1a2540",
+  border: "#26365a",
   text: "#d3dcec",
   textMuted: "#8b98b8",
   accent: "#22d3ee",

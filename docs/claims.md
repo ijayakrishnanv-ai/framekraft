@@ -31,6 +31,8 @@ reader.
 | An unknown path reaches the wildcard route, never a blank page | `tests/router.test.tsx` |
 | No content clips, and no NEW hydration mismatch | `scripts/overflow-probe.mjs` (ratchet over clips **and** deterministic console findings, `testdata/overflow-baseline.json`) |
 | Every prop declares modality, size and a text alternative | `lint-registry` |
+| The shipped palette meets WCAG 2.1 on every pair the runtime paints | `lint-contrast` (21 pairs) and `tests/contrast.test.ts` |
+| A mid-tier phone reaches first paint inside 1.8s and blocks under 300ms | `scripts/perf-probe.mjs` — 390×844, CPU throttled 4×, in CI |
 | An unregistered panel kind does not throw | `tests/prop-engine.test.tsx` |
 | A renderer that throws substitutes the fallback, records the failure, and leaves the rest of the layout alive | `tests/error-boundary.test.tsx` |
 | A data source's topology drives the decision | `tests/data-engine.test.tsx` |

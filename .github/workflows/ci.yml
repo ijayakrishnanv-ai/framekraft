@@ -32,6 +32,9 @@ jobs:
       - name: Build CLI
         run: npx esbuild framekraft/src/cli/index.ts --bundle --platform=node --format=esm --outfile=framekraft/dist/cli.mjs --external:esbuild
 
+      - name: Palette contrast gate
+        run: node framekraft/dist/cli.mjs lint-contrast
+
       - name: Preset matrix gate
         run: node framekraft/dist/cli.mjs lint-presets
 
@@ -48,6 +51,12 @@ jobs:
         # The gate the kernel cannot provide: only layout knows whether content
         # fits. New clips fail; known clips live in testdata/overflow-baseline.json.
         run: node framekraft/scripts/overflow-probe.mjs examples/basic/dist
+
+      - name: Perf probe (phone profile)
+        # 390×844 with the CPU throttled 4× — the numbers a mid-tier Android
+        # would see, not a laptop. Budgets are generous; they exist to catch a
+        # regression, not to flatter the build.
+        run: node framekraft/scripts/perf-probe.mjs examples/basic/dist
 
       - name: Audit replay
         run: node framekraft/dist/cli.mjs audit examples/basic/dist/console/envelope.json --replay

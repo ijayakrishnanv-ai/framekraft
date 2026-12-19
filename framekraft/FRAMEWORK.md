@@ -248,3 +248,24 @@ one open HTTP response, no websocket, no dependency.
 
 The client is injected into served HTML only in dev, never in `build` output.
 Directory routes serve their `index.html`, so `/console/` works like `/`.
+
+## Accessibility and performance
+
+Both are measured, not asserted.
+
+**Contrast.** `framekraft lint-contrast` audits every pair the runtime actually
+paints — body text, muted text, accent, verified/warning/critical and borders,
+each against the three surfaces — using the WCAG 2.1 formula. 21 pairs, and the
+gate fails the build if one drops below its threshold. The first run found the
+borders at 1.15 on the raised surface; they are 1.46 now.
+
+**Performance.** `node framekraft/scripts/perf-probe.mjs` runs the built site in
+Chromium at 390×844 with the CPU throttled 4× — a mid-tier Android, not a
+laptop — and reports FCP, LCP, total blocking time, long-task count and transfer
+size per route. CI fails above 1.8s / 2.5s / 300ms.
+
+Current numbers on the example build:
+
+| Route | FCP | LCP | TBT | Long tasks | Panels | Transfer |
+|---|---|---|---|---|---|---|
+| console | 180ms | 180ms | 62ms | 2 | 5 | 98 KB |

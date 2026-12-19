@@ -235,3 +235,16 @@ data["intake-form"] = { form: intake, fields: [{ name: "email", label: "Email" }
   every keystroke, and it is tested.
 - `submit()` touches every field first, so a user who pressed the button sees
   every problem at once; it resolves `false` when validation blocks it.
+
+## Hot reload
+
+`framekraft dev` watches the app and pushes updates over Server-Sent Events —
+one open HTTP response, no websocket, no dependency.
+
+| Change | What happens | Why |
+|---|---|---|
+| `.css` | every stylesheet is re-fetched in place | the DOM keeps its state, so a form keeps what the user typed |
+| `.ts`, `.tsx`, `.js`, `.json`, `.html` | the page reloads | module state cannot be preserved once the bundler has re-executed the graph, and pretending otherwise is how HMR grows ghost state |
+
+The client is injected into served HTML only in dev, never in `build` output.
+Directory routes serve their `index.html`, so `/console/` works like `/`.

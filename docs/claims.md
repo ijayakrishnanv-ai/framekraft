@@ -26,6 +26,8 @@ reader.
 | A keystroke updates form state without re-running the decision | `tests/form.test.tsx` (panel re-renders through `ctx.refresh()`, intent/topology untouched) |
 | A controlled input keeps its node and its caret across a re-render | `tests/form.test.tsx` (value written only when it differs) |
 | Validation blocks submit and touches every field so all errors show | `tests/form.test.tsx` |
+| A CSS change hot-swaps without a reload; a source change reloads | `tests/hmr.test.ts` (and verified live: touch a css file → `event: css` on the stream) |
+| The dev server serves every route directory, not just `/` | verified live — `/console/` returns 200 with the reload client injected |
 | An unknown path reaches the wildcard route, never a blank page | `tests/router.test.tsx` |
 | No content clips, and no NEW hydration mismatch | `scripts/overflow-probe.mjs` (ratchet over clips **and** deterministic console findings, `testdata/overflow-baseline.json`) |
 | Every prop declares modality, size and a text alternative | `lint-registry` |

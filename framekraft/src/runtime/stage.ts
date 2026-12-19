@@ -439,6 +439,12 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
 
   // 1) Resume: hydrate the prerendered DOM against the sealed decision.
   if (preEnvelope) {
+    // Seed from the records the prerender actually rendered with: hydration
+    // must produce the same vnodes the server did, or every panel counts as a
+    // replacement.
+    if (preEnvelope.seed?.records) {
+      dataRef = { ...dataRef, ...preEnvelope.seed.records };
+    }
     const projection = projectGeometry(preEnvelope.decision, geom(), undefined, def.registry.minimums());
     const layout = layoutFromProjection(preEnvelope.decision, projection);
     let replacements = 0;

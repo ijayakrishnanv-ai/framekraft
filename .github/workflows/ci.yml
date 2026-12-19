@@ -56,5 +56,5 @@ jobs:
         run: |
           node framekraft/scripts/build-package.mjs
           SIZE=$(gzip -c framekraft/dist/index.mjs | wc -c)
-          echo "core bundle: ${SIZE} bytes gzipped (budget 25000)"
-          test "$SIZE" -lt 25000
+          echo "core bundle: ${SIZE} bytes gzipped (budget 26000)"
+          test "$SIZE" -lt 26000

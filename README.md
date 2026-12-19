@@ -6,10 +6,12 @@ arithmetic, a sealed and chained envelope, and a layout solver that never
 returns an overlap — and the runtime keeps every panel's DOM alive across
 any number of decisions.
 
-This repository is the framework. The demo application that used to live
-here (React + tRPC + MySQL, 6,581 lines) was deleted per
-`docs/build-plan-v0.3.md`; its final state is preserved at the git tag
-`demo-v0.2-archive`.
+This repository contains the framework **and a demo application that is not
+part of it** — `src/`, `api/`, `contracts/` and `db/` are a React + tRPC +
+MySQL console (6,581 lines, still larger than the framework) that carries its
+own copy of the decision kernel in `api/lib/director.ts`. Removing it is
+planned and has not happened; nothing in the framework imports it. Until it
+goes, treat those four directories as an application, not as the library.
 
 ## The six layers
 

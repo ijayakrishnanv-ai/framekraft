@@ -124,9 +124,20 @@ function buildRegistry(extra?: PropDecl[]): PropRegistry {
   return registry;
 }
 
+/** A renderer that threw. Recorded, never swallowed. */
+export interface PanelFailure {
+  panelId: string;
+  kind: string;
+  message: string;
+  /** Which renderer threw: the panel's own, or the fallback. */
+  stage: "panel" | "fallback";
+}
+
 export interface StageDebug {
   panelNode(id: string): HTMLElement | null;
   panelIds(): string[];
+  /** Every renderer failure this stage has seen, oldest first. */
+  failures(): PanelFailure[];
 }
 
 export interface StageHandle {
@@ -137,6 +148,8 @@ export interface StageHandle {
   envelope(): Envelope | null;
   /** Force a re-run; returns the new envelope hash. */
   rerun(): string | null;
+  /** Renderer failures — a broken prop must not take the page with it. */
+  failures(): PanelFailure[];
   /** Test/audit surface: DOM access without layout thrash. */
   __debug: StageDebug;
   /** Tear the stage down: dispose every effect and cleanup, remove the DOM. */
@@ -182,6 +195,7 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
 
   // Records are mutable: a data source replaces them and bumps the revision,
   // which changes each panel's content identity exactly once per update.
+  const failures: PanelFailure[] = [];
   let dataRef: Record<string, unknown> = { ...def.data };
   let dataRevision = 0;
 
@@ -209,6 +223,46 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     height: panelsEl.clientHeight || root.clientHeight || mount.clientHeight || 800,
   });
   const [geom, setGeom] = createSignal<{ width: number; height: number }>(stageBox());
+
+  /**
+   * A renderer that throws is a broken prop, not a broken page. Catch it,
+   * substitute the fallback prop, and record what happened — an error boundary
+   * that silently swallows is as bad as one that crashes.
+   */
+  const safeRender = (
+    panel: LayoutPanel,
+    handle: StageHandle,
+  ): { vchild: VChild; failure: PanelFailure | null } => {
+    const renderer = resolveRenderer(def, panel.kind);
+    const ctx = { panel, content: dataRef[panel.contentKey], palette: def.palette, stage: handle };
+    try {
+      const vchild = renderer
+        ? renderer(ctx)
+        : ({ type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] } as VChild);
+      return { vchild, failure: null };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const failure: PanelFailure = { panelId: panel.id, kind: panel.kind, message, stage: "panel" };
+      const fallback = resolveRenderer(def, "__fallback");
+      let vchild: VChild;
+      try {
+        vchild = fallback
+          ? fallback(ctx)
+          : ({ type: "p", props: {}, children: [`Renderer for "${panel.kind}" failed: ${message}`] } as VChild);
+      } catch (fallbackErr) {
+        failure.stage = "fallback";
+        vchild = {
+          type: "p",
+          props: {},
+          children: [`Renderer for "${panel.kind}" failed: ${message}`],
+        } as VChild;
+        console.error("[framekraft] fallback renderer also failed:", fallbackErr);
+      }
+      failures.push(failure);
+      console.error(`[framekraft] renderer for "${panel.kind}" threw — panel "${panel.id}" substituted:`, message);
+      return { vchild, failure };
+    }
+  };
 
   /**
    * Dev-only: does the DOM agree with the decision? A panel rendered short,
@@ -282,10 +336,7 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     const state = contentState.get(panel.id);
     if (state && state.key === key) return; // content identity unchanged — hands off
 
-    const renderer = resolveRenderer(def, panel.kind);
-    const vchild: VChild = renderer
-      ? renderer({ panel, content: dataRef[panel.contentKey], palette: def.palette, stage: handle })
-      : { type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] };
+    const { vchild } = safeRender(panel, handle);
 
     if (state) {
       reconcile(body, toChildArray(state.vchild), toChildArray(vchild));
@@ -405,7 +456,9 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       publishDebug(output);
       return output.envelopeHash;
     },
+    failures: () => [...failures],
     __debug: {
+      failures: () => [...failures],
       panelNode(id) {
         return panelsEl.querySelector<HTMLElement>(`[data-fw-panel="${id}"]`);
       },
@@ -473,10 +526,7 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
         node.appendChild(body);
       }
       const key = contentKeyOf(panel, dataRevision);
-      const renderer = resolveRenderer(def, panel.kind);
-      const vchild: VChild = renderer
-        ? renderer({ panel, content: dataRef[panel.contentKey], palette: def.palette, stage: handle })
-        : { type: "p", props: {}, children: [`No renderer for kind "${panel.kind}".`] };
+      const { vchild } = safeRender(panel, handle);
       // hydrate(mount, node) expects mount to BE the node the vnode renders
       // (same contract as the unit test: firstElementChild ↔ vnode). The
       // renderer's root corresponds to the body's first element child.

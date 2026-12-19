@@ -92,7 +92,8 @@ function prerenderHandle(def: StageDefinition): StageHandle {
   stub.setContext = () => {};
   stub.envelope = () => null;
   stub.rerun = () => null;
-  stub.__debug = { panelNode: () => null, panelIds: () => [] };
+  stub.failures = () => [];
+  stub.__debug = { panelNode: () => null, panelIds: () => [], failures: () => [] };
   stub.destroy = () => {};
   return stub;
 }

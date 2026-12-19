@@ -27,6 +27,7 @@ reader.
 | No content clips, and no NEW hydration mismatch | `scripts/overflow-probe.mjs` (ratchet over clips **and** deterministic console findings, `testdata/overflow-baseline.json`) |
 | Every prop declares modality, size and a text alternative | `lint-registry` |
 | An unregistered panel kind does not throw | `tests/prop-engine.test.tsx` |
+| A renderer that throws substitutes the fallback, records the failure, and leaves the rest of the layout alive | `tests/error-boundary.test.tsx` |
 | A data source's topology drives the decision | `tests/data-engine.test.tsx` |
 | Reduced motion collapses motion instead of dropping a preset | `tests/choreography.test.tsx` |
 | The DOM honours the decided box | **advisory only** — the runtime warns (`layoutDivergence`), the probe reports it, nothing gates on it: the measurement races layout settlement and flaps between runs. It currently reports nothing on the example build |

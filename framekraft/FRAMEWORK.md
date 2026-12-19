@@ -193,3 +193,21 @@ Design choices worth knowing:
   application declares, not a failure mode the router invents.
 - Links are marked with `data-fk-link`; the router intercepts plain left
   clicks and ignores modified clicks, external URLs and fragments.
+
+## Error boundary
+
+A prop renderer is third-party code. When it throws, the stage substitutes the
+kind's declared `fallback`, records the failure and carries on:
+
+```ts
+stage.failures(); // [{ panelId, kind, message, stage: "panel" | "fallback" }]
+```
+
+The decision is untouched — the same panels, the same geometry, the same
+envelope hash — because a rendering fault is not a layout fact. If the fallback
+itself throws, the panel degrades to a plain text line naming the failure, and
+the record says `stage: "fallback"` so the second fault is not mistaken for the
+first.
+
+An error boundary that silently swallowed would be worse than one that crashed:
+the failure list is the point.

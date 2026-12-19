@@ -48,6 +48,21 @@ export interface LintViolation {
 }
 
 export interface LintOptions {
+  /**
+   * Per-kind intrinsic minimums in PIXELS, supplied by the caller (the CLI
+   * passes the prop registry). Core stays pure: it does not import the
+   * registry, it is told what the props need.
+   */
+  propMins?: Record<string, { w: number; h: number }>;
+  /** Stage height per width, for the px conversion. Default 16:10. */
+  heightFor?: (width: number) => number;
+  /**
+   * Enforce each prop's intrinsic pixel minimum. OFF by default: the catalogue
+   * is still authored against percentage floors, so turning it on reports
+   * ~1,800 violations — real debt, recorded by `lint-presets --min-size`, not
+   * a regression to be papered over.
+   */
+  enforceMinSize?: boolean;
   from?: number;
   to?: number;
   step?: number;
@@ -98,9 +113,29 @@ function checkSolved(
   width: number,
   flags: { lowDensity: boolean; reducedMotion: boolean; voice: boolean },
   out: LintViolation[],
+  propMins: Record<string, { w: number; h: number }>,
+  stageHeight: number,
 ) {
   const result = solveLayout(preset, c, width);
   const where = { width, ...flags };
+  if (result.ok) {
+    // The rule the percentage floor could never enforce: is this panel
+    // actually big enough, in pixels, for the prop that has to render in it?
+    for (const p of result.panels) {
+      const decl = propMins[p.kind];
+      if (!decl) continue;
+      const pxW = (p.rect.w / 100) * width;
+      const pxH = (p.rect.h / 100) * stageHeight;
+      if (pxW + 0.5 < decl.w || pxH + 0.5 < decl.h) {
+        out.push({
+          rule: "min-size",
+          preset: preset.code,
+          ...where,
+          detail: `${p.id} (${p.kind}) is ${Math.round(pxW)}×${Math.round(pxH)}px, below the prop minimum ${decl.w}×${decl.h}px`,
+        });
+      }
+    }
+  }
   if (!result.ok) {
     for (const v of result.violations) {
       out.push({ rule: v.rule, preset: preset.code, ...where, detail: v.detail });
@@ -151,6 +186,8 @@ export function lintPresets(catalog: PresetDefinition[], options: LintOptions = 
   const to = options.to ?? 1920;
   const step = options.step ?? 40;
   const violations: LintViolation[] = [];
+  const propMins = options.enforceMinSize ? options.propMins ?? {} : {};
+  const heightFor = options.heightFor ?? ((w: number) => Math.round(w * 0.625));
 
   for (const preset of catalog) {
     checkStatic(preset, violations);
@@ -174,7 +211,7 @@ export function lintPresets(catalog: PresetDefinition[], options: LintOptions = 
               voice: voice ? 1 : 0,
             };
             if (maskPreset(preset, d, c, width).masked) continue;
-            checkSolved(preset, c, width, { lowDensity, reducedMotion, voice }, violations);
+            checkSolved(preset, c, width, { lowDensity, reducedMotion, voice }, violations, propMins, heightFor(width));
           }
         }
       }

@@ -21,7 +21,7 @@ jobs:
       # only what the framework gates require, so CI stays fast and cannot be
       # broken by an unrelated UI dependency.
       - name: Install gate tooling
-        run: npm install --no-save --no-audit --no-fund typescript vitest jsdom esbuild
+        run: npm install --no-save --no-audit --no-fund typescript vitest jsdom esbuild puppeteer-core
 
       - name: Typecheck (package)
         run: npx tsc -p framekraft/tsconfig.build.json --noEmit
@@ -43,6 +43,11 @@ jobs:
 
       - name: Build example
         run: node framekraft/dist/cli.mjs build examples/basic
+
+      - name: Overflow probe (ratchet)
+        # The gate the kernel cannot provide: only layout knows whether content
+        # fits. New clips fail; known clips live in testdata/overflow-baseline.json.
+        run: node framekraft/scripts/overflow-probe.mjs examples/basic/dist
 
       - name: Audit replay
         run: node framekraft/dist/cli.mjs audit examples/basic/dist/console/envelope.json --replay

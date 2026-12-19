@@ -29,6 +29,10 @@ const common = {
   target: "es2022",
   sourcemap: true,
   logLevel: "silent",
+  // Comments are documentation, not runtime. They were shipping in the bundle
+  // and were a third of its weight; the .d.ts files carry the API docs.
+  minifyWhitespace: true,
+  minifySyntax: true,
 };
 
 /** Entry points that ship as published modules. */

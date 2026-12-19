@@ -22,13 +22,15 @@ reader.
 | A panel's DOM node survives an intent change | `tests/node-identity.test.tsx` (1,000 decisions) |
 | Content is not re-rendered when its identity is unchanged | `tests/node-identity.test.tsx` |
 | The page is complete without JavaScript | `tests/hydration.test.tsx` |
+| Navigation swaps the stage and destroys the previous one | `tests/router.test.tsx` |
+| An unknown path reaches the wildcard route, never a blank page | `tests/router.test.tsx` |
 | No content clips, and no NEW hydration mismatch | `scripts/overflow-probe.mjs` (ratchet over clips **and** deterministic console findings, `testdata/overflow-baseline.json`) |
 | Every prop declares modality, size and a text alternative | `lint-registry` |
 | An unregistered panel kind does not throw | `tests/prop-engine.test.tsx` |
 | A data source's topology drives the decision | `tests/data-engine.test.tsx` |
 | Reduced motion collapses motion instead of dropping a preset | `tests/choreography.test.tsx` |
 | The DOM honours the decided box | **advisory only** — the runtime warns (`layoutDivergence`), the probe reports it, nothing gates on it: the measurement races layout settlement and flaps between runs. It currently reports nothing on the example build |
-| The package stays under 26 KB gzipped | CI "bundle budget" step |
+| The package stays under 24 KB gzipped | CI "bundle budget" step |
 | The CLI runs after `npm i` | CI "publish smoke test": packs the tarball, installs into an empty project, runs the installed bin |
 
 ## Known-untested positions
@@ -53,6 +55,14 @@ set. Neither is worth 225 bytes.
 The rule from here: **the next increase requires a removal.** If a change needs
 more room, something else comes out in the same commit. A budget that can be
 raised quietly is not a budget.
+
+The rule has since been applied in the other direction. The router pushed the
+bundle to 26.2 KB, and the honest fix was not another increase: the package
+build was shipping every JSDoc comment in the runtime bundle. Minifying
+whitespace and syntax (identifiers kept, so stack traces stay readable) took it
+to **22.6 KB**, and the budget came down with it — 26 KB → **24 KB**. The
+comments live in the `.d.ts` files and the source, where they are useful and
+free.
 
 ## Known defects
 
@@ -80,3 +90,11 @@ set. Neither is worth 225 bytes.
 The rule from here: **the next increase requires a removal.** If a change needs
 more room, something else comes out in the same commit. A budget that can be
 raised quietly is not a budget.
+
+The rule has since been applied in the other direction. The router pushed the
+bundle to 26.2 KB, and the honest fix was not another increase: the package
+build was shipping every JSDoc comment in the runtime bundle. Minifying
+whitespace and syntax (identifiers kept, so stack traces stay readable) took it
+to **22.6 KB**, and the budget came down with it — 26 KB → **24 KB**. The
+comments live in the `.d.ts` files and the source, where they are useful and
+free.

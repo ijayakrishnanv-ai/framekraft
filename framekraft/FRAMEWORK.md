@@ -166,3 +166,30 @@ Phase 2: preset registry + `framekraft publish`; devtools extension
   share no envelope.
 - The JSX namespace is permissive (`unknown` props); tighten when the IDE
   plugin lands.
+
+## Routing
+
+`createRouter(mount, routes)` maps a path to a stage. A route is `{ path, stage }`
+where `stage` is a `StageDefinition` or a factory for one; `"*"` is the wildcard.
+
+```ts
+const router = createRouter(document.getElementById("stage")!, [
+  { path: "/",        stage: consoleStage },
+  { path: "/pricing", stage: () => pricingStage() },
+  { path: "*",        stage: notFoundStage },
+]);
+router.navigate("/pricing");
+```
+
+Design choices worth knowing:
+
+- **Navigation destroys and re-mounts.** Two routes are two stages: different
+  catalogues, different sources, different envelopes. Pretending otherwise
+  would hide the boundary that makes decisions auditable.
+- **The build already emits one HTML file and one sealed envelope per stage**,
+  so every route works on a cold load with no JavaScript routing. The router
+  only handles movement *within* a loaded page, plus the back button.
+- **No match and no wildcard leaves the page alone.** A 404 is a route an
+  application declares, not a failure mode the router invents.
+- Links are marked with `data-fk-link`; the router intercepts plain left
+  clicks and ignores modified clicks, external URLs and fragments.

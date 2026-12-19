@@ -243,8 +243,18 @@ export interface SolveViolation {
   detail: string;
 }
 
+/** A panel the solver refused to place: the container cannot give it the
+ * intrinsic size its prop needs. Recorded, never silent. */
+export interface SolveDrop {
+  panelId: string;
+  kind: string;
+  reason: string;
+  requiredPx: { w: number; h: number };
+  gotPx: { w: number; h: number };
+}
+
 export type SolveResult =
-  | { ok: true; panels: LayoutPanel[]; repairs: SolveRepair[] }
+  | { ok: true; panels: LayoutPanel[]; repairs: SolveRepair[]; dropped: SolveDrop[] }
   | { ok: false; violations: SolveViolation[] };
 
 /** Client-side projection of a sealed decision. NOT sealed — verified by
@@ -252,6 +262,8 @@ export type SolveResult =
 export interface GeometryProjection {
   stage: { width: number; height: number };
   boxes: { id: string; box: Box }[];
+  /** Panels this container could not accommodate, with the reason. */
+  dropped?: SolveDrop[];
 }
 
 export interface DirectorOutput {

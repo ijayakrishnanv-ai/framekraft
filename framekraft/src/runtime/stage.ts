@@ -193,16 +193,21 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   };
 
-  const [geom, setGeom] = createSignal<{ width: number; height: number }>({
-    width: mount.clientWidth || 1280,
-    height: mount.clientHeight || 800,
-  });
-
   const panelsEl = root.querySelector<HTMLElement>(":scope > .fw-stage") ?? document.createElement("div");
   if (!panelsEl.parentElement) {
     panelsEl.className = "fw-stage";
     root.appendChild(panelsEl);
   }
+
+  // Percent rects resolve against the STAGE element, so the projection must
+  // measure the stage. Measuring the root (or the mount) while the stage is
+  // shorter by the chips bar made every grown panel render below its intrinsic
+  // minimum — a panel told it had 140px rendered at 103.
+  const stageBox = () => ({
+    width: panelsEl.clientWidth || root.clientWidth || mount.clientWidth || 1280,
+    height: panelsEl.clientHeight || root.clientHeight || mount.clientHeight || 800,
+  });
+  const [geom, setGeom] = createSignal<{ width: number; height: number }>(stageBox());
 
   let currentLayout: LayoutPanel[] = [];
   let currentEnvelope: Envelope | null = null;
@@ -357,7 +362,11 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     },
     rerun() {
       const input = buildInput();
-      const output = runDirector(input, { previous: currentLayout, stage: geom() });
+      const output = runDirector(input, {
+        previous: currentLayout,
+        stage: geom(),
+        propMins: def.registry.minimums(),
+      });
       lastHash = output.envelopeHash;
       // Chain the session log: each rerun seals after the previous hash.
       currentEnvelope = { ...sealEnvelope(output.decision, currentEnvelope?.hash ?? null), geometry: output.geometry };
@@ -402,9 +411,16 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
 
   // 1) Resume: hydrate the prerendered DOM against the sealed decision.
   if (preEnvelope) {
-    const projection = projectGeometry(preEnvelope.decision, geom());
+    const projection = projectGeometry(preEnvelope.decision, geom(), undefined, def.registry.minimums());
     const layout = layoutFromProjection(preEnvelope.decision, projection);
     let replacements = 0;
+    // A panel the client projection dropped was still in the prerendered DOM.
+    // Leaving it there paints the panel the solver refused to place, on top of
+    // the ones it kept.
+    const keep = new Set(layout.map(p => p.id));
+    for (const node of [...panelsEl.querySelectorAll<HTMLElement>("[data-fw-panel]")]) {
+      if (!keep.has(node.dataset.fwPanel ?? "")) node.remove();
+    }
     for (const panel of layout) {
       let node = panelsEl.querySelector<HTMLElement>(`[data-fw-panel="${panel.id}"]`);
       let created = false;
@@ -455,6 +471,19 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
     handle.rerun();
   }
   publishDebug(null);
+
+  // 1a) Re-measure after layout. The first paint runs before the browser has
+  // laid the stage out, so `stageBox()` can be a fallback; without this, every
+  // percentage is computed against the wrong height and grown panels render
+  // short. One deferred re-read, then the normal effect takes over.
+  const remeasure = () => {
+    const box = stageBox();
+    if (Math.abs(box.width - geom().width) > 1 || Math.abs(box.height - geom().height) > 1) {
+      setGeom(box);
+    }
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(remeasure);
+  else queueMicrotask(remeasure);
 
   // 1b) Data engine: resolve the source, then let its topology drive the next
   // decision. This is the one place a decision depends on data — and it stays
@@ -513,7 +542,7 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
           }
         }
       });
-      ro.observe(mount);
+      ro.observe(panelsEl); // the box percentages resolve against
       onCleanup(() => ro.disconnect());
     }
   });
@@ -553,5 +582,10 @@ function layoutFrom(output: DirectorResult): LayoutPanel[] {
 /** LayoutPanels for a resumed envelope: sealed specs + recomputed projection. */
 function layoutFromProjection(decision: DirectorResult["decision"], projection: { boxes: { id: string; box: LayoutPanel["rect"] }[] }): LayoutPanel[] {
   const boxes = new Map(projection.boxes.map(b => [b.id, b.box]));
-  return decision.panels.map(spec => ({ ...spec, rect: boxes.get(spec.id) ?? spec.rect }));
+  // A panel the projection did NOT place is a dropped panel, not a missing
+  // box: falling back to its preset rect would paint exactly the panel the
+  // solver refused to place.
+  return decision.panels
+    .filter(spec => boxes.has(spec.id))
+    .map(spec => ({ ...spec, rect: boxes.get(spec.id)! }));
 }

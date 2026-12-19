@@ -38,6 +38,8 @@ const defaultNow: NowFn =
     : () => Date.now();
 
 export interface RunOptions {
+  /** Per-kind intrinsic pixel minimums — enables degrade-instead-of-clip. */
+  propMins?: Record<string, { w: number; h: number }>;
   /** Layout the client is morphing from (defaults to empty first paint). */
   previous?: LayoutPanel[];
   /** Chain the new envelope after this one (decision-log continuity). */
@@ -110,7 +112,12 @@ export function runDirector(input: DirectorInput, options: RunOptions = {}): Dir
 
   // Projection + morph + wire: client-side derivatives of the sealed decision.
   const stage = options.stage ?? { width: 1280, height: 800 };
-  const solved = selected ? solveLayout(selected, input.c, stage.width) : null;
+  const solved = selected
+    ? solveLayout(selected, input.c, stage.width, {
+        propMins: options.propMins,
+        stageHeight: stage.height,
+      })
+    : null;
   if (solved && !solved.ok) {
     // The solver never returns an overlapping layout; a failed solve means the
     // catalog itself is invalid — escalate loudly rather than paint garbage.
@@ -120,7 +127,11 @@ export function runDirector(input: DirectorInput, options: RunOptions = {}): Dir
   }
   const layout: LayoutPanel[] = solved?.panels ?? [];
   const t3 = now();
-  const geometry = { stage, boxes: layout.map(p => ({ id: p.id, box: p.rect })) };
+  const geometry: DirectorOutput["geometry"] = {
+    stage,
+    boxes: layout.map(p => ({ id: p.id, box: p.rect })),
+  };
+  if (solved?.ok && solved.dropped.length) geometry.dropped = solved.dropped;
 
   const morph = planMorph(previous, layout, input.c);
   const wire = emitWire(selected, layout, previous);

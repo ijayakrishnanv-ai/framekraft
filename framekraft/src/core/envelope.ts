@@ -91,15 +91,22 @@ export function projectGeometry(
   decision: Decision,
   stage: { width: number; height: number },
   c?: ContextVector,
+  propMins?: Record<string, { w: number; h: number }>,
 ): GeometryProjection {
   const preset = decision.catalog.find(p => p.code === decision.selectedId) ?? null;
   const ctx: ContextVector = c ?? decision.c;
-  const solved = preset ? solveLayout(preset, ctx, stage.width) : null;
+  const solved = preset
+    ? solveLayout(preset, ctx, stage.width, { propMins, stageHeight: stage.height })
+    : null;
   const panels = solved && solved.ok ? solved.panels : [];
-  return {
+  const projection: GeometryProjection = {
     stage,
     boxes: panels.map(p => ({ id: p.id, box: p.rect })),
   };
+  // Degradation is part of the projection, not a secret: a panel the container
+  // could not accommodate is recorded with the size it needed.
+  if (solved && solved.ok && solved.dropped.length) projection.dropped = solved.dropped;
+  return projection;
 }
 
 /** Recompute the seal hash over an envelope's contents; true iff untouched. */

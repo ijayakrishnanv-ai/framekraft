@@ -105,6 +105,13 @@ export class PropRegistry {
     return this.decls.get(kind);
   }
 
+  /** kind → intrinsic pixel minimum, for the projection gate. */
+  minimums(): Record<string, { w: number; h: number }> {
+    const out: Record<string, { w: number; h: number }> = {};
+    for (const [kind, d] of this.decls) out[kind] = { ...d.minSize };
+    return out;
+  }
+
   kinds(): string[] {
     return [...this.decls.keys()];
   }

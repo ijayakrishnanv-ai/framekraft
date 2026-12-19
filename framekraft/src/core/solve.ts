@@ -27,6 +27,7 @@ import type {
   ContextVector,
   LayoutPanel,
   PresetDefinition,
+  SolveDrop,
   SolveResult,
   SolveRepair,
   SolveViolation,
@@ -51,11 +52,28 @@ function inBounds(r: Box): boolean {
  * Solve one preset against (context, container width). Container-keyed: the
  * caller projects per container — the kernel never assumes one stage size.
  */
+export interface SolveOptions {
+  /** Per-kind intrinsic minimums in pixels (from the prop registry). */
+  propMins?: Record<string, { w: number; h: number }>;
+  /** Stage height, needed to turn a pixel minimum into a percentage. */
+  stageHeight?: number;
+}
+
 export function solveLayout(
   preset: PresetDefinition,
   c: ContextVector,
   containerWidth: number,
+  options: SolveOptions = {},
 ): SolveResult {
+  const propMins = options.propMins;
+  const stageHeight = options.stageHeight;
+  const degrade = Boolean(propMins && stageHeight && containerWidth > 0);
+  const dropped: SolveDrop[] = [];
+  const minPctFor = (kind: string): { w: number; h: number } | null => {
+    const decl = propMins?.[kind];
+    if (!decl || !stageHeight || !containerWidth) return null;
+    return { w: (decl.w / containerWidth) * 100, h: (decl.h / stageHeight) * 100 };
+  };
   const narrow = c.narrowViewport >= 0.6 || (containerWidth > 0 && containerWidth < 640);
   // Container fitness is a PROJECTION concern, never a scoring one: the same
   // decision at 390px and 1440px must seal one hash — a too-narrow container
@@ -94,6 +112,31 @@ export function solveLayout(
     return { ...pl, rect };
   });
 
+  // Grow-to-minimum. A prop's intrinsic size is a requirement, not a
+  // preference: if the preset's rect is smaller, the panel is enlarged to fit
+  // before anything else is considered. Growth is clamped to the stage and
+  // anchored at the panel's centre, so the composition shifts as little as
+  // possible.
+  if (degrade) {
+    for (const p of panels) {
+      const want = minPctFor(p.kind);
+      if (!want) continue;
+      const minW = Math.min(100, want.w);
+      const minH = Math.min(100, want.h);
+      if (p.rect.w + EPS >= minW && p.rect.h + EPS >= minH) continue;
+      const cx = p.rect.x + p.rect.w / 2;
+      const cy = p.rect.y + p.rect.h / 2;
+      const w = Math.max(p.rect.w, minW);
+      const h = Math.max(p.rect.h, minH);
+      p.rect = {
+        x: Math.max(0, Math.min(100 - w, cx - w / 2)),
+        y: Math.max(0, Math.min(100 - h, cy - h / 2)),
+        w,
+        h,
+      };
+    }
+  }
+
   // Structural checks before repair: bounds + declared min size.
   for (const p of panels) {
     if (!inBounds(p.rect)) {
@@ -114,6 +157,35 @@ export function solveLayout(
   }
   if (violations.length) return { ok: false, violations };
 
+  const finish = (kept: LayoutPanel[], reps: SolveRepair[]): SolveResult => {
+    if (!degrade) return { ok: true, panels: kept, repairs: reps, dropped: [] };
+    const survivors: LayoutPanel[] = [];
+    for (const p of kept) {
+      const want = minPctFor(p.kind);
+      const decl = propMins?.[p.kind];
+      const withinBounds = inBounds(p.rect);
+      const meetsMin = !want
+        || (p.rect.w + EPS >= Math.min(100, want.w) && p.rect.h + EPS >= Math.min(100, want.h));
+      if (withinBounds && meetsMin) {
+        survivors.push(p);
+        continue;
+      }
+      dropped.push({
+        panelId: p.id,
+        kind: p.kind,
+        reason: !withinBounds
+          ? "out of bounds after repair"
+          : "container cannot give this prop its intrinsic size",
+        requiredPx: decl ?? { w: 0, h: 0 },
+        gotPx: {
+          w: Math.round((p.rect.w / 100) * containerWidth),
+          h: Math.round((p.rect.h / 100) * (stageHeight ?? 0)),
+        },
+      });
+    }
+    return { ok: true, panels: survivors, repairs: reps, dropped };
+  };
+
   // Deterministic repair: push the later panel of each overlapping pair down
   // by GUTTER, preserving the catalog's visual priority order.
   for (let pass = 1; pass <= MAX_REPAIR_PASSES; pass++) {
@@ -121,32 +193,40 @@ export function solveLayout(
     let boundsBroken = false;
     for (let i = 0; i < panels.length; i++) {
       for (let j = i + 1; j < panels.length; j++) {
-        const a = panels[i];
-        const b = panels[j];
-        if (!overlaps(a.rect, b.rect)) continue;
+        const first = panels[i];
+        const second = panels[j];
+        if (!overlaps(first.rect, second.rect)) continue;
         anyOverlap = true;
-        const from: Box = { ...b.rect };
-        b.rect = { ...b.rect, y: a.rect.y + a.rect.h + GUTTER };
-        if (!inBounds(b.rect)) {
+        // The panel with the lower focal weight is the one that moves: a
+        // composition should lose its least valuable element, not whichever
+        // happens to sit later in the catalogue. Ties keep catalogue order.
+        const firstYields = (first.focalWeight ?? 0.5) <= (second.focalWeight ?? 0.5);
+        const held = firstYields ? second : first;
+        const mover = firstYields ? first : second;
+        const from: Box = { ...mover.rect };
+        mover.rect = { ...mover.rect, y: held.rect.y + held.rect.h + GUTTER };
+
+        if (!inBounds(mover.rect)) {
           boundsBroken = true;
+          if (degrade) continue; // finish() drops it, with a reason
           violations.push({
             rule: "out-of-bounds",
-            panelId: b.id,
-            detail: `repair pass ${pass} pushed ${b.id} out of bounds (y=${b.rect.y.toFixed(2)}, h=${b.rect.h.toFixed(2)})`,
+            panelId: mover.id,
+            detail: `repair pass ${pass} pushed ${mover.id} out of bounds (y=${mover.rect.y.toFixed(2)}, h=${mover.rect.h.toFixed(2)})`,
           });
           continue;
         }
-        const existing = repairs.find(r => r.panelId === b.id);
+        const existing = repairs.find(r => r.panelId === mover.id);
         if (existing) {
-          existing.to = { ...b.rect };
+          existing.to = { ...mover.rect };
           existing.passes = pass;
         } else {
-          repairs.push({ panelId: b.id, from, to: { ...b.rect }, passes: pass, reason: `overlap with ${a.id}` });
+          repairs.push({ panelId: mover.id, from, to: { ...mover.rect }, passes: pass, reason: `overlap with ${held.id}` });
         }
       }
     }
     if (violations.length) return { ok: false, violations };
-    if (!anyOverlap) return { ok: true, panels, repairs };
+    if (!anyOverlap) return finish(panels, repairs);
     if (boundsBroken) break;
   }
 
@@ -162,5 +242,5 @@ export function solveLayout(
       }
     }
   }
-  return violations.length ? { ok: false, violations } : { ok: true, panels, repairs };
+  return violations.length ? { ok: false, violations } : finish(panels, repairs);
 }

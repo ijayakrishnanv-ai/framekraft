@@ -109,7 +109,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "action",
     render: BUILTIN_RENDERERS["action"],
     accepts: { dataAxes: [], record: "{ label, cta, disabled? }" },
-    minSize: { w: 240, h: 96 },
+    minSize: { w: 240, h: 140 },
     modality: ["TEXT"],
     textAlternative: data => {
       const a = data as { label?: string; cta?: string } | undefined;

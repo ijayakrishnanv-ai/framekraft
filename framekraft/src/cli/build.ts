@@ -281,7 +281,12 @@ export async function buildApp(appDir: string, config?: FkConfig, force?: string
     const bodyHtml = `<div class="fw-root"><div class="fw-stage">${panelsHtml}</div>${chipsHtml}</div>`;
     const paletteVars = PALETTE_VARS.map(([cssVar, key]) => `${cssVar}:${def.palette[key]}`).join(";");
 
-    const envelope: Envelope = { ...sealEnvelope(output.decision, null), geometry: output.geometry, content };
+    const envelope: Envelope = {
+      ...sealEnvelope(output.decision, null),
+      geometry: output.geometry,
+      content,
+      seed: { records: prerenderDef.data },
+    };
     writeFileSync(join(stageDir, "envelope.json"), JSON.stringify(envelope, null, 2));
 
     const html = htmlShell({

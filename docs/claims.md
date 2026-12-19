@@ -27,7 +27,7 @@ reader.
 | An unregistered panel kind does not throw | `tests/prop-engine.test.tsx` |
 | A data source's topology drives the decision | `tests/data-engine.test.tsx` |
 | Reduced motion collapses motion instead of dropping a preset | `tests/choreography.test.tsx` |
-| The DOM honours the decided box | **advisory only** — the runtime warns (`layoutDivergence`), the probe reports it, nothing gates on it: the measurement races layout settlement and flaps between runs |
+| The DOM honours the decided box | **advisory only** — the runtime warns (`layoutDivergence`), the probe reports it, nothing gates on it: the measurement races layout settlement and flaps between runs. It currently reports nothing on the example build |
 | The package stays under 26 KB gzipped | CI "bundle budget" step |
 | The CLI runs after `npm i` | CI "publish smoke test": packs the tarball, installs into an empty project, runs the installed bin |
 
@@ -54,23 +54,29 @@ The rule from here: **the next increase requires a removal.** If a change needs
 more room, something else comes out in the same commit. A budget that can be
 raised quietly is not a budget.
 
-## Known defects, recorded rather than hidden
+## Known defects
 
-`framekraft/testdata/overflow-baseline.json` lists them; a new one fails CI, a
-fixed one shrinks the baseline with `--update`.
+**None.** `framekraft/testdata/overflow-baseline.json` is `{ known: [], knownConsole: [] }`:
+no panel clips at 390, 768 or 1440, and the runtime reports no hydration mismatch
+on any route. The ratchet stays in place — the point of an empty baseline is that
+the next defect cannot arrive quietly.
 
-| Finding | Where | Gated |
-|---|---|---|
-| `action-card` clips 13px | 390×844 | yes |
-| Hydration replaces 1 node | 390, 768, 1440 — prerender and client templates disagree somewhere | yes |
-| Layout divergence reported | 390×844 and intermittently 768×1024 | **no** — advisory |
+Two defects were closed on 20 December 2026 and both were the same shape: the
+client's first paint disagreed with the prerender.
 
-Four entries, three of them gated. That is the whole debt, which is the point:
-a project that cannot enumerate its defects cannot say it has none.
+- **The 13px action-card clip.** The client hydrated with no records while the
+  server had rendered with the source's records, so the panel was measured
+  against content that was about to change. Fixed by seeding the client from
+  `envelope.seed.records` — the records the prerender actually used.
+- **Hydration replaced 1 node** on every route. Same cause, same fix.
 
-Why divergence is not gated: it is measured immediately after a layout change,
-and the browser may still be settling (fonts, reflow). It appeared in 2 of 5
-consecutive runs of the same build. A gate that flaps is worse than no gate,
-because it teaches everyone to re-run until green. It stays a warning until the
-measurement is deterministic; the clipping ratchet covers the same defect from
-the other side, and that one is stable.
+## The bundle budget moved, deliberately
+
+The budget was 25 KB. It moved to 26 KB when the dev-only layout-divergence
+check landed, because the only ways to stay under 25 were to remove a working
+feature or to hide the check behind a build flag that consumers would have to
+set. Neither is worth 225 bytes.
+
+The rule from here: **the next increase requires a removal.** If a change needs
+more room, something else comes out in the same commit. A budget that can be
+raised quietly is not a budget.

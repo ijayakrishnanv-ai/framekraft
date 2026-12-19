@@ -293,5 +293,12 @@ export interface Envelope {
   geometry?: GeometryProjection;
   /** Unsealed build metadata: panel id → content hash (integrity manifest). */
   content?: Record<string, string>;
+  /**
+   * Unsealed: the records the prerender rendered with. The client seeds its
+   * data from this so the first hydration produces the same vnodes as the
+   * server. Without it every source-driven stage hydrates into a mismatch,
+   * because the client starts with no records at all.
+   */
+  seed?: { records: Record<string, unknown> };
   hash: string;
 }

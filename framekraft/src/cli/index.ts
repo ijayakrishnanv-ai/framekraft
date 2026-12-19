@@ -14,6 +14,8 @@
 import { FRAMEKRAFT_VERSION } from "../index";
 import { lintPresets } from "../core/lint";
 import { BUILTIN_PRESETS } from "../core/catalog";
+import { BUILTIN_PROPS } from "../registry/builtin";
+import { propMinimums } from "../registry/prop";
 import { auditEnvelope } from "./audit";
 import { buildApp } from "./build";
 import { devApp } from "./dev";
@@ -65,8 +67,14 @@ async function main() {
       break;
     }
     case "lint-presets": {
-      const violations = lintPresets(BUILTIN_PRESETS);
-      const asJson = rest.includes("--json");
+      // `arg` holds the first flag when the command takes none, so build the
+      // set from both positions.
+      const flags = new Set([arg, ...rest].filter((f): f is string => Boolean(f)));
+      const violations = lintPresets(BUILTIN_PRESETS, {
+        propMins: propMinimums(BUILTIN_PROPS),
+        enforceMinSize: flags.has("--min-size"),
+      });
+      const asJson = flags.has("--json");
       if (asJson) {
         console.log(JSON.stringify(violations, null, 2));
       } else if (violations.length === 0) {

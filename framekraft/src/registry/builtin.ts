@@ -28,7 +28,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "readout",
     render: BUILTIN_RENDERERS["readout"],
     accepts: { dataAxes: ["scalar"], record: "{ text: string }" },
-    minSize: { w: 12, h: 8 },
+    minSize: { w: 260, h: 120 },
     modality: ["TEXT"],
     textAlternative: data => String((data as { text?: string } | undefined)?.text ?? ""),
     fallback: "readout", // terminal: a pure-text prop falls back to itself
@@ -38,7 +38,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "kpi",
     render: BUILTIN_RENDERERS["kpi"],
     accepts: { dataAxes: ["scalar"], record: "{ items: [{ label, value, delta? }] }" },
-    minSize: { w: 16, h: 8 },
+    minSize: { w: 220, h: 96 },
     modality: ["TEXT"],
     textAlternative: lines,
     fallback: "readout",
@@ -48,7 +48,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "table",
     render: BUILTIN_RENDERERS["table"],
     accepts: { dataAxes: ["table", "list"], record: "{ columns: string[], rows: unknown[][] }" },
-    minSize: { w: 20, h: 12 },
+    minSize: { w: 320, h: 200 },
     modality: ["TEXT"],
     textAlternative: data => {
       const t = data as { columns?: string[]; rows?: unknown[][] } | undefined;
@@ -62,7 +62,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "chart",
     render: BUILTIN_RENDERERS["chart"],
     accepts: { dataAxes: ["series"], record: "{ labels: string[], series: number[] }" },
-    minSize: { w: 16, h: 10 },
+    minSize: { w: 280, h: 160 },
     modality: ["MOTION"],
     textAlternative: data => {
       const c = data as { labels?: string[]; series?: number[] } | undefined;
@@ -76,7 +76,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "steps",
     render: BUILTIN_RENDERERS["steps"],
     accepts: { dataAxes: ["tree", "list"], record: "{ steps: [{ title, state }] }" },
-    minSize: { w: 18, h: 14 },
+    minSize: { w: 240, h: 160 },
     modality: ["MOTION"],
     textAlternative: data =>
       items(data)
@@ -89,7 +89,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "rail",
     render: BUILTIN_RENDERERS["rail"],
     accepts: { dataAxes: ["list"], record: "{ items: [{ label, state? }] }" },
-    minSize: { w: 14, h: 10 },
+    minSize: { w: 220, h: 120 },
     modality: ["TEXT"],
     textAlternative: lines,
     fallback: "readout",
@@ -99,7 +99,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "qa",
     render: BUILTIN_RENDERERS["qa"],
     accepts: { dataAxes: ["list"], record: "{ text: string, items?: [...] }" },
-    minSize: { w: 14, h: 10 },
+    minSize: { w: 260, h: 140 },
     modality: ["TEXT"],
     textAlternative: data => String((data as { text?: string } | undefined)?.text ?? lines(data)),
     fallback: "readout",
@@ -109,7 +109,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "action",
     render: BUILTIN_RENDERERS["action"],
     accepts: { dataAxes: [], record: "{ label, cta, disabled? }" },
-    minSize: { w: 12, h: 8 },
+    minSize: { w: 240, h: 96 },
     modality: ["TEXT"],
     textAlternative: data => {
       const a = data as { label?: string; cta?: string } | undefined;
@@ -122,7 +122,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "media",
     render: BUILTIN_RENDERERS["media"],
     accepts: { dataAxes: ["media"], record: "{ src, caption?, poster? }" },
-    minSize: { w: 20, h: 14 },
+    minSize: { w: 280, h: 180 },
     modality: ["VIDEO"],
     textAlternative: data => String((data as { caption?: string } | undefined)?.caption ?? "video content"),
     fallback: "qa",
@@ -132,7 +132,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "carousel",
     render: BUILTIN_RENDERERS["carousel"],
     accepts: { dataAxes: ["media", "list"], record: "{ items: [{ src, caption }] }" },
-    minSize: { w: 24, h: 16 },
+    minSize: { w: 300, h: 160 },
     modality: ["VIDEO", "MOTION"],
     textAlternative: data =>
       items(data)
@@ -145,7 +145,7 @@ export const BUILTIN_PROPS: PropDecl[] = [
     kind: "waveform",
     render: BUILTIN_RENDERERS["waveform"],
     accepts: { dataAxes: ["series"], record: "{ samples: number[], caption? }" },
-    minSize: { w: 16, h: 8 },
+    minSize: { w: 260, h: 100 },
     modality: ["AUDIO"],
     textAlternative: data =>
       String((data as { caption?: string } | undefined)?.caption ?? "audio waveform"),

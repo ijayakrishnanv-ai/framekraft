@@ -41,7 +41,7 @@ export { deriveTopology, staticSource } from "./data/source";
 export type { DataDescriptor, DataResult, DataSource } from "./data/source";
 
 // --- prop registry ---
-export { PROP_MIN_FLOOR, PropRegistry } from "./registry/prop";
+export { PROP_MIN_FLOOR, PropRegistry, propMinimums } from "./registry/prop";
 export type { PropDecl, PropSchema, RegistryViolation } from "./registry/prop";
 export { BUILTIN_PROPS, builtinPropRegistry } from "./registry/builtin";
 export { BUILTIN_RENDERERS } from "./registry/renderers";

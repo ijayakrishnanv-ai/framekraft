@@ -49,7 +49,14 @@ export interface PropSchema {
 export interface PropDecl {
   kind: string;
   accepts: PropSchema;
-  /** Percent-of-stage floor the solver must respect. */
+  /**
+   * Smallest box this prop renders legibly, in PIXELS.
+   *
+   * Pixels, not percent: a table needs ~320px to be a table at any viewport,
+   * and a touch target needs 44px on any screen. A percentage floor is
+   * satisfied by definition on a wide stage and meaningless on a narrow one —
+   * which is how a clipped panel passed a "minimum size" check for months.
+   */
   minSize: { w: number; h: number };
   modality: Modality[];
   /** data → plain-text rendering (voice mode, zero-JS, audits). */
@@ -83,7 +90,7 @@ export interface RegistryViolation {
 }
 
 /** The framework floor: nothing may claim a smaller minSize than the solver's default. */
-export const PROP_MIN_FLOOR = { w: 8, h: 6 } as const;
+export const PROP_MIN_FLOOR = { w: 120, h: 80 } as const;
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 
 export class PropRegistry {
@@ -148,4 +155,11 @@ export class PropRegistry {
     }
     return out;
   }
+}
+
+/** Map kind → pixel minimum, for the linter and any projection gate. */
+export function propMinimums(decls: PropDecl[]): Record<string, { w: number; h: number }> {
+  const out: Record<string, { w: number; h: number }> = {};
+  for (const d of decls) out[d.kind] = { ...d.minSize };
+  return out;
 }

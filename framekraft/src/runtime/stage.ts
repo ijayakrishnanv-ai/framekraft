@@ -27,6 +27,7 @@ import { builtinPropRegistry } from "../registry/builtin";
 import type { PropDecl, PropRegistry } from "../registry/prop";
 import { resolveRenderer } from "../registry/resolve";
 import type { DataSource } from "../data/source";
+import { layoutDivergence, type MeasuredBox } from "./layout-check";
 import { playTracks } from "./motion";
 import { defaultDirectorInput, runDirector } from "../core/director";
 import { projectGeometry, sealEnvelope, verifyEnvelope } from "../core/envelope";
@@ -209,6 +210,27 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
   });
   const [geom, setGeom] = createSignal<{ width: number; height: number }>(stageBox());
 
+  /**
+   * Dev-only: does the DOM agree with the decision? A panel rendered short,
+   * offset or resized is the class of bug that clipping hides. Cheap enough to
+   * leave on outside production.
+   */
+  const checkLayout = (layout: LayoutPanel[]) => {
+    if (typeof process !== "undefined" && process.env?.NODE_ENV === "production") return;
+    const measured = new Map<string, MeasuredBox>();
+    const parent = panelsEl.getBoundingClientRect();
+    for (const panel of layout) {
+      const el = panelsEl.querySelector<HTMLElement>(`[data-fw-panel="${panel.id}"]`);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      measured.set(panel.id, { x: r.left - parent.left, y: r.top - parent.top, w: r.width, h: r.height });
+    }
+    const drift = layoutDivergence(layout, stageBox(), measured);
+    if (drift.length) {
+      console.warn("[framekraft] layout divergence — the DOM disagrees with the decision:", drift);
+    }
+  };
+
   let currentLayout: LayoutPanel[] = [];
   let currentEnvelope: Envelope | null = null;
   let lastHash: string | null = null;
@@ -370,10 +392,12 @@ export function mountStage(mount: HTMLElement, def: StageDefinition): StageHandl
       lastHash = output.envelopeHash;
       // Chain the session log: each rerun seals after the previous hash.
       currentEnvelope = { ...sealEnvelope(output.decision, currentEnvelope?.hash ?? null), geometry: output.geometry };
-      applyLayout(layoutFrom(output), true, handle);
+      const nextLayout = layoutFrom(output);
+      applyLayout(nextLayout, true, handle);
       // Choreography: the sealed plan, executed. Reduced motion collapses the
       // tracks to their end state instead of dropping the composition.
       playTracks(panelsEl, output.morph.tracks, { reducedMotion: prefersReducedMotion() });
+      checkLayout(nextLayout);
       publishDebug(output);
       return output.envelopeHash;
     },

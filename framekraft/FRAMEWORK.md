@@ -75,7 +75,11 @@ Design rules (binding):
    masks VIDEO). Masked presets stay visible with reasons.
 4. **Solve** — the winner's percent rects resolve for the geometry
    (narrow-rect swap <640px / narrowViewport ≥ 0.6; 0.94 scale under
-   lowDensity), AABB-verified. CLS = 0 by construction.
+   lowDensity), AABB-verified, and grown to each prop's intrinsic pixel
+   minimum. A panel the container cannot accommodate is dropped and recorded
+   in the projection, never clipped. CLS is zero for the *placement*: the
+   geometry is decided before paint and morphs by transform. Content that does
+   not fit its panel is a separate gate — see `docs/claims.md`.
 5. **Morph** — declarative FLIP plan between layouts (deltas for shared ids,
    entered/exited lists); the host executes transform/opacity only.
 
